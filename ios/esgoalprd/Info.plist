@@ -66,5 +66,9 @@
 	<string>The PhotoLibrary will be access to allow you can upload images to the app.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>The PhotoLibrary will be access to allow you can upload images to the app.</string>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>itms-apps</string>
+	</array>
 </dict>
 </plist>
