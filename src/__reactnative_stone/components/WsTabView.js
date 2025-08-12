@@ -165,6 +165,7 @@ const WsTabView = props => {
   const [isMounted, setIsMounted] = React.useState(false)
   const [C_index, C_setIndex] = React.useState(index)
 
+
   // Variable
   const renderScene = useCallback(({ route }) => {
     const itemIndex = items.findIndex(e => e.value == route.key);
@@ -208,6 +209,7 @@ const WsTabView = props => {
 
   React.useEffect(() => {
     if (routes) {
+           console.log(routes,'routes');
       setIsMounted(true)
     }
   }, [routes])
@@ -242,7 +244,7 @@ const WsTabView = props => {
           style={[
             {
               // FIX LIBRARY BUG
-              // height: fixedContainerHeight ? fixedContainerHeight : layout && layout.height && Platform.OS === 'ios' ? layout.height - 256 : layout.height * 1.25,
+              height: fixedContainerHeight ? fixedContainerHeight : layout && layout.height && Platform.OS === 'ios' ? layout.height - 256 : layout.height * 1.25, //checklist-issue
               flex: 1,
               // backgroundColor:'pink'
             },
