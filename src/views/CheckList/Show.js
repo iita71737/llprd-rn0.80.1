@@ -519,8 +519,6 @@ const CheckListShow = ({ route }) => {
     }
   }, [selectedMode, sampleContent, sampleScore, reviewContent, reviewScore]);
 
-  // console.log(checkList,'checkList---');
-
   return (
     <>
       <ScrollView

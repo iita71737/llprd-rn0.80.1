@@ -61,6 +61,7 @@ import UserInactivity from "react-native-user-inactivity";
 import { scopeFilterScreen } from '@/__reactnative_stone/global/scopes'
 import ViewFileStore from '@/views/File/FileStore'
 import ViewFileStoreSubLayer from '@/views/File/FileStoreSubLayer'
+import RoutesStatistics from '@/routes/RoutesStatistics'
 
 const RoutesApp = ({ navigation, route }) => {
   const { t, i18n } = useTranslation()
@@ -148,6 +149,11 @@ const RoutesApp = ({ navigation, route }) => {
 
   return (
     <>
+      <WsDetectIdle002
+        active={active}
+        setActive={setActive}
+      ></WsDetectIdle002>
+
       <UserInactivity
         isActive={active}
         timeForInactivity={300000} // 多少秒沒操作視為閒置 ms
@@ -440,13 +446,19 @@ const RoutesApp = ({ navigation, route }) => {
             })}
           />
 
+          {/* 15 */}
+          <StackSetting.Screen
+            name="RoutesStatistics"
+            component={RoutesStatistics}
+            options={{
+              ...$option.headerOption,
+              gestureEnabled: false,
+              headerShown: false
+            }}
+          />
+
         </StackSetting.Navigator>
       </UserInactivity>
-
-      <WsDetectIdle002
-        active={active}
-        setActive={setActive}
-      ></WsDetectIdle002>
 
       <WsQRcodeDetect></WsQRcodeDetect>
     </>

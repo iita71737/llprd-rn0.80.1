@@ -75,6 +75,7 @@ const Menu = ({ navigation }) => {
   const currentUserScope = useSelector(state => state.data.userScopes)
   const currentRefreshCounter = useSelector(state => state.data.refreshCounter)
 
+
   // States
   const [manageList, setManageList] = React.useState([])
 
@@ -193,6 +194,17 @@ const Menu = ({ navigation }) => {
       //   permission: false,
       //   onPress: () => { }
       // }
+      
+      // {
+      //   title: t('數量統計管理'),
+      //   backgroundImg: require('@/assets/img/audit-management.jpg'),
+      //   onPress: () => {
+      //     navigation.push('RoutesStatistics', {
+      //       screen: 'StatisticsIndex'
+      //     })
+      //   },
+      //   permission: scopePermission('audit-read', currentUserScope) && (currentViewMode == 'organization' ? scopeSubscriptions(currentOrganization, 'audit') : scopeSubscriptions(currentFactory, 'audit'))
+      // },
     ]
     )
   }

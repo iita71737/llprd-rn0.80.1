@@ -165,7 +165,6 @@ const WsTabView = props => {
   const [isMounted, setIsMounted] = React.useState(false)
   const [C_index, C_setIndex] = React.useState(index)
 
-
   // Variable
   const renderScene = useCallback(({ route }) => {
     const itemIndex = items.findIndex(e => e.value == route.key);
@@ -209,7 +208,6 @@ const WsTabView = props => {
 
   React.useEffect(() => {
     if (routes) {
-           console.log(routes,'routes');
       setIsMounted(true)
     }
   }, [routes])
