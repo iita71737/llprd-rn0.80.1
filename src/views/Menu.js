@@ -350,11 +350,11 @@ const Menu = ({ navigation }) => {
             </LlNavButton001>
 
             <>
-              {/* <LlNavButton001
+              <LlNavButton001
                 style={{
                   backgroundColor: $color.white
                 }}
-                iconLeft="ll-nav-news-outline"
+                iconLeft="ll-esh-fairtrade"
                 onPress={(e) => {
                   if (!scopePermission('llbroadcast-read', currentUserScope)) {
                     Alert.alert(
@@ -377,7 +377,7 @@ const Menu = ({ navigation }) => {
                 }}
               >
                 {t('新訊')}
-              </LlNavButton001> */}
+              </LlNavButton001>
 
               <LlNavButton001
                 style={{
