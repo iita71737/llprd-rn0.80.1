@@ -12,7 +12,7 @@ import {
   Platform,
   ActivityIndicator,
   Linking,
-  useWindowDimensions
+  useWindowDimensions,
 } from 'react-native';
 import {
   WsSnackBar,
@@ -262,6 +262,64 @@ export default function Show() {
       tagName: 'mark',
       contentModel: HTMLContentModel.textual,
     }),
+    font: HTMLElementModel.fromCustomModel({
+      tagName: 'font',
+      contentModel: HTMLContentModel.textual,
+      mixedUAStyles: ({ attribs }) => {
+        const style: any = {};
+        if (attribs.color) style.color = attribs.color;
+        if (attribs.size) {
+          // HTML font size 原本是 1-7 級，這裡自己轉成 px
+          const size = parseInt(attribs.size, 10);
+          if (!isNaN(size)) {
+            style.fontSize = 12 + size * 2;
+          }
+        }
+        if (attribs.face) style.fontFamily = attribs.face;
+        return style;
+      }
+    }),
+    // <center>
+    center: HTMLElementModel.fromCustomModel({
+      tagName: 'center',
+      contentModel: HTMLContentModel.block,
+      mixedUAStyles: { textAlign: 'center' },
+    }),
+
+    // <big>
+    big: HTMLElementModel.fromCustomModel({
+      tagName: 'big',
+      contentModel: HTMLContentModel.textual,
+      mixedUAStyles: { fontSize: 20, fontWeight: '500' }, // 你可以用相對值調整
+    }),
+
+    // <small>
+    small: HTMLElementModel.fromCustomModel({
+      tagName: 'small',
+      contentModel: HTMLContentModel.textual,
+      mixedUAStyles: { fontSize: 12, opacity: 0.8 },
+    }),
+
+    // <strike> (deprecated) → 刪除線
+    strike: HTMLElementModel.fromCustomModel({
+      tagName: 'strike',
+      contentModel: HTMLContentModel.textual,
+      mixedUAStyles: { textDecorationLine: 'line-through' },
+    }),
+
+    // <u>（底線；HTML5 改語意，不保證是裝飾）
+    u: HTMLElementModel.fromCustomModel({
+      tagName: 'u',
+      contentModel: HTMLContentModel.textual,
+      mixedUAStyles: { textDecorationLine: 'underline' },
+    }),
+
+    // <tt> 打字機字體（monospace）
+    tt: HTMLElementModel.fromCustomModel({
+      tagName: 'tt',
+      contentModel: HTMLContentModel.textual,
+      mixedUAStyles: { fontFamily: Platform.select({ ios: 'Menlo', android: 'monospace' }) },
+    }),
   }
 
   // ✅ 關鍵 CSS：讓 WebView 內的表格能水平滾動、且不被壓縮
@@ -420,6 +478,11 @@ export default function Show() {
           {/* Title + Meta */}
           <View style={[styles.container, { marginTop: 16 }]}>
             <Text style={styles.name}>{post.name}</Text>
+
+            <Text style={styles.introduction}>
+              {post?.introduction}
+            </Text>
+
             <View style={styles.metaRow}>
               {!!post?.alliance && (
                 <View style={styles.tag}>
@@ -427,7 +490,7 @@ export default function Show() {
                 </View>
               )}
               <Text style={styles.metaLight}>
-                {post.updated_at ? moment(post.updated_at).format('YYYY-MM-DD  HH:mm:ss') : ''}
+                {post?.updated_at ? moment(post.updated_at).format('YYYY-MM-DD  HH:mm:ss') : ''}
               </Text>
             </View>
 
@@ -436,6 +499,7 @@ export default function Show() {
               }}
             >
               <WsInfo
+                labelWidth={80}
                 style={{
                   flexDirection: 'row',
                   alignItems: 'center',
@@ -452,26 +516,16 @@ export default function Show() {
               }}
             >
               <WsInfo
+                labelWidth={80}
                 style={{
+                  flexWrap: 'wrap',
                   flexDirection: 'row',
-                  alignItems: 'center',
                 }}
                 label={t('授權者')}
                 color={$color.primary3l}
                 value={post.authorizer}
               />
             </View>
-
-            {/* {!!post.tags?.length && (
-              <View style={styles.tagsRow}>
-                {post.tags.map((t) => (
-                  <View key={String(t)} style={styles.tag}>
-                    <Text style={styles.tagText}>{String(t)}</Text>
-                  </View>
-                ))}
-              </View>
-            )} */}
-
           </View>
 
           {/* Body：HTML */}
@@ -588,10 +642,11 @@ export default function Show() {
 
 const styles = StyleSheet.create({
   fillCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  container: { paddingHorizontal: 16, paddingTop: 16},
+  container: { paddingHorizontal: 16, paddingTop: 16 },
   hero: { width: '100%', minHeight: 220, backgroundColor: '#e2e8f0' },
   name: { fontSize: 26, fontWeight: '800', color: '#0f172a', lineHeight: 32 },
-  metaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14, marginBottom: 16 , flexWrap: 'wrap'},
+  introduction: { fontSize: 14, color: '#808080', marginTop: 8, lineHeight: 22, fontWeight: 600 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', marginTop: 14, marginBottom: 16, flexWrap: 'wrap' },
   avatarWrap: { width: 36, height: 36, borderRadius: 18, marginRight: 10, overflow: 'hidden', backgroundColor: '#cbd5e1' },
   avatar: { width: '100%', height: '100%' },
   alliance: { fontSize: 15, fontWeight: '700', color: '#0f172a' },
