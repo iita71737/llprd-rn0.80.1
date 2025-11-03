@@ -179,7 +179,11 @@ const WsState = React.forwardRef((props, ref) => {
     showListBelow,
     pagination,
     customizedNameKey,
-    values
+    values,
+    records,
+    statisticsId,
+    sectionId,
+    step
   } = props
 
   // i18n
@@ -1007,6 +1011,11 @@ const WsState = React.forwardRef((props, ref) => {
             disabled={disabled}
             isError={isError}
             params={params}
+            records={records}
+            style={style}
+            statisticsId={statisticsId}
+            sectionId={sectionId}
+            step={step}
           />
         </>
       )}

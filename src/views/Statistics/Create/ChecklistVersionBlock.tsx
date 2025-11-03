@@ -5,237 +5,171 @@ import {
   TouchableOpacity,
   StyleSheet,
   TextInput,
-  ViewStyle,
-  TextStyle,
   FlatList,
-  Dimensions
 } from 'react-native';
 import {
-  WsBtn,
   WsPaddingContainer,
-  WsTitle,
-  WsInfoUser,
-  WsFlex,
-  WsIcon,
-  WsText,
-  WsTabView,
-  WsCard,
-  LlAuditSortedResultDraftCard001,
-  WsSkeleton,
-  WsGradientButton,
-  WsNavCheck,
-  WsLoading,
-  WsPopup,
-  WsInfo,
-  WsAccordion,
-  LlCheckListQuestionCard005
-} from '@/components'
-import { useSelector } from 'react-redux'
-import $color from '@/__reactnative_stone/global/color'
-import { useTranslation } from 'react-i18next'
-import { useNavigation } from '@react-navigation/native'
-// import moment from 'moment'
-import moment from 'moment-timezone';
-import { DEMO_CHECKLIST_QUESTIONS, ChecklistItem } from './mock/checklistQuestions';
-import FormulaRelationsMobileDemo from './RelationshipFormulaBlock';
+  LlStatisticsQuestionCard001
+} from '@/components';
+import $color from '@/__reactnative_stone/global/color';
+import { RAW_QUESTIONS } from './mock/questions';
+import RelationshipFormulaBlock from './RelationshipFormulaBlock';
+import AsyncStorage from '@react-native-community/async-storage';
 
 export type ChipItem = { key: string; label: string; withInput?: boolean };
+export type ChipsData = { selected_questions: ChipItem[] };
 
 type Version3BlockProps = {
-  /* 受控 / 不受控：公式 */
-  formulas?: string[];
-  onFormulasChange?: (next: string[]) => void;
   step?: number;
-  /* 受控 / 不受控：已選題目 */
-  chips?: ChipItem[];
-  onChipsChange?: (next: ChipItem[]) => void;
-
-  /* 行為 callback（外層可接管） */
-  onSelectSource?: (index: number) => void;      // 點「選取原始資料」
-  onRemoveFormula?: (index: number) => void;     // 刪除某條公式
-  onAddFormula?: () => void;                     // 按「＋」
-  onRemoveChip?: (key: string) => void;          // 刪除 chip
-  onChipInputChange?: (key: string, value: string) => void; // chip 內的小輸入框
+  chips?: ChipsData;
+  onChipsChange?: (next: ChipsData) => void;
+  onRemoveChip?: (key: string) => void;
+  onChipInputChange?: (key: string, value: string) => void;
   setModalVisibleSourceData?: () => void;
-  setModalActiveFormula?: () => void;
-
-  /* 標題/文案 */
-  title?: string;                // 默認：題目之間的關係公式
-  addLabel?: string;             // 默認：＋
-  selectSourceLabel?: string;    // 默認：選取原始資料
-  deleteLabel?: string;          // 默認：刪除
-  selectedTitle?: string;        // 默認：已選擇的題目
-
-  /* 檔案列 / 分頁（可選） */
-  showFilePanel?: boolean;       // 是否顯示底下示意的檔案列
-  fileTitle?: string;            // 檔案列標題
-  pageTotal?: number;            // 總頁數
-  pageInit?: number;             // 初始頁碼
-  onGoPage?: (page: number) => void;
-  goLabel?: string;              // 默認：前往
-  pageTextBuilder?: (current: number, total: number) => string; // 自訂「第 1-1 筆 共 1 筆」
-
-  /* 樣式覆寫（必要時） */
-  style?: ViewStyle;
-  formulaPillStyle?: ViewStyle;
-  actionButtonStyle?: ViewStyle;
-  actionButtonTextStyle?: TextStyle;
+  selectedTitle?: string;
+  section?: string;
+  statisticsId?: string;
 };
 
-export default function Version3Block({
-  // 受控 / 不受控資料
-  formulas: cFormulas,
-  onFormulasChange,
+export default function ChecklistVersionBlock({
+  isOpen,
+  onPreview,
+  step,
   chips: cChips,
   onChipsChange,
-  step,
-
-  // 行為
-  onSelectSource,
-  onRemoveFormula,
-  onAddFormula,
   onRemoveChip,
   onChipInputChange,
   setModalVisibleSourceData,
-  setModalActiveFormula,
-
-  // 文案
-  title = '題目之間的關係公式',
-  addLabel = '＋',
-  selectSourceLabel = '選取原始資料',
-  deleteLabel = '刪除',
   selectedTitle = '已選擇的題目',
-
-  // 檔案列 / 分頁
-  showFilePanel = true,
-  fileTitle = '共享檔案來自大陸廠-改檔名',
-  pageTotal = 1,
-  pageInit = 1,
-  onGoPage,
-  goLabel = '前往',
-  pageTextBuilder = (c, t) => `第 ${c}-${c} 筆 共 ${t} 筆`,
-
-  // 樣式
-  style,
-  formulaPillStyle,
-  actionButtonStyle,
-  actionButtonTextStyle,
+  section,
+  statisticsId,
 }: Version3BlockProps) {
-  const { width, height } = Dimensions.get('window')
-  const { t, i18n } = useTranslation()
-  const navigation = useNavigation()
 
-  /* ===== 內部 state（當外部不受控時使用） ===== */
-  const [uFormulas, setUFormulas] = React.useState<string[]>([
-    '(A - B) + (C - D) + E',
-    'A + E',
-  ]);
-  const [uChips, setUChips] = React.useState<ChipItem[]>([
-    { key: 'A', label: '作廠版本測試', withInput: true },
-    { key: 'B', label: 'ISO 14001', withInput: true },
-    { key: 'C', label: '7.1 to 1mb', withInput: true },
-    { key: 'D', label: 'wmv' },
-    { key: 'E', label: 'webm', withInput: true },
-  ]);
-  const [page, setPage] = React.useState<number>(pageInit);
-
-  /* 同步外部受控值 */
-  React.useEffect(() => { if (cFormulas) setUFormulas(cFormulas); }, [cFormulas]);
-  React.useEffect(() => { if (cChips) setUChips(cChips); }, [cChips]);
-  React.useEffect(() => { setPage(pageInit); }, [pageInit]);
-
-  /* 取得目前實際使用的資料源 */
-  const formulas = cFormulas ?? uFormulas;
+  /** ✅ 不受控 chips 預設結構 */
+  const [uChips, setUChips] = React.useState<ChipsData>();
+  /** ✅ 受控 / 不受控合併 */
   const chips = cChips ?? uChips;
 
-  /* 寫入工具：若受控則呼叫外部 onChange，否則寫入內部 state */
-  const updateFormulas = (next: string[]) => {
-    onFormulasChange ? onFormulasChange(next) : setUFormulas(next);
-  };
-  const updateChips = (next: ChipItem[]) => {
+  console.log(JSON.stringify(chips),'chips---')
+
+  /** ✅ 更新 chips（確保結構不破壞） */
+  const updateChips = (next: ChipsData) => {
     onChipsChange ? onChipsChange(next) : setUChips(next);
   };
 
-  /* 行為實作（提供預設） */
-  const addFormula = () => {
-    if (onAddFormula) return onAddFormula();
-    updateFormulas([...formulas, '']);
-  };
-  const removeFormula = (idx: number) => {
-    if (onRemoveFormula) return onRemoveFormula(idx);
-    updateFormulas(formulas.filter((_, i) => i !== idx));
-  };
+  /** ✅ 判斷是否已在 chips 內 */
+  const hasChip = React.useCallback((key: string) => {
+    return chips?.selected_questions?.some(c => c.key === key);
+  }, [chips]);
+
+  /** ✅ 刪除單一 chip */
   const removeChip = (k: string) => {
     if (onRemoveChip) return onRemoveChip(k);
-    updateChips(chips.filter(c => c.key !== k));
+    const filtered = chips.selected_questions.filter(c => c.key !== k);
+    updateChips({ selected_questions: filtered });
   };
 
-  const handleGo = () => {
-    const next = Math.min(Math.max(1, page), pageTotal || 1);
-    setPage(next);
-    onGoPage?.(next);
-  };
+  /** ✅ 勾選題目後：加入 / 移除 chips */
+  const handleToggleQuestion = React.useCallback(async (payloadOrItem) => {
+    const item = payloadOrItem?.id ? payloadOrItem : null;
+    const isChecked = !!payloadOrItem?.checked;
+    const id = item?.id ?? payloadOrItem?.id;
+    if (!id) return;
 
-  const _test = moment().tz('Asia/Taipei').subtract(1, 'months').startOf('month').format('YYYY-MM-DD HH:mm:ss [GMT]Z')
-  console.log(_test, '_test');
+    const src = RAW_QUESTIONS.find(q => q.id === id) || item;
+    if (!src) return;
+
+    const key = src.id;
+    const label = `${src.title} ${section?.id}` ?? '';
+
+    let nextQuestions = [...(chips.selected_questions || [])];
+
+    if (isChecked) {
+      // 勾選：加入（去重）
+      if (!hasChip(key)) {
+        nextQuestions.push({ key, label });
+      }
+    } else {
+      // 取消勾選：移除
+      nextQuestions = nextQuestions.filter(c => c.key !== key);
+    }
+
+    const nextChips = { selected_questions: nextQuestions };
+    updateChips(nextChips);
+
+    // ✅ 同步存到 AsyncStorage
+    try {
+      await AsyncStorage.setItem(`${statisticsId}-${section?.id}-@dataSet`, JSON.stringify(nextChips));
+    } catch (err) {
+      console.warn('儲存已選題目失敗：', err);
+    }
+
+  }, [chips, hasChip, updateChips, section?.id, statisticsId, isOpen]);
+
+  /** ✅ 初始讀取 AsyncStorage */
+  React.useEffect(() => {
+    const loadSavedChips = async () => {
+      try {
+        const saved = await AsyncStorage.getItem(`${statisticsId}-${section?.id}-@dataSet`);
+        if (saved) {
+          const parsed: ChipsData = JSON.parse(saved);
+          if (parsed?.selected_questions) {
+            updateChips(parsed);
+          }
+          // console.log(parsed, 'parsed---')
+        }
+      } catch (err) {
+        console.warn('載入已選題目失敗：', err);
+      }
+    };
+    loadSavedChips();
+  }, [section?.id, statisticsId, isOpen]);
+
+  console.log(JSON.stringify(chips),'chips===')
 
   return (
-    <View style={[styles.root, style]}>
-
-      {/* 已選擇的題目 */}
+    <View style={styles.root}>
       <Text style={[styles.sectionTitle, { marginTop: 4 }]}>{selectedTitle}</Text>
+
+      {/* ✅ 顯示 chips */}
       <View style={styles.chipsWrap}>
-        {chips.map((c, idx) => (
-          <Chip
-            key={c.key}
-            prefix={String.fromCharCode(65 + idx)} // A/B/C...
-            label={c.label}
-            withInput={c.withInput}
-            onRemove={() => removeChip(c.key)}
-            onInputChange={(v) => onChipInputChange?.(c.key, v)}
-          />
-        ))}
+        {chips?.selected_questions?.length > 0 ? (
+          chips.selected_questions.map((c, idx) => (
+            <Chip
+              key={c.key}
+              label={c.label}
+              onRemove={() => removeChip(c.key)}
+              onInputChange={(v) => onChipInputChange?.(c.key, v)}
+            />
+          ))
+        ) : (
+          <Text style={{ color: '#999', marginTop: 8 }}>尚未選擇題目</Text>
+        )}
       </View>
 
+      {/* ✅ 題目清單 */}
       {step === 0 && (
         <FlatList
-          data={DEMO_CHECKLIST_QUESTIONS}
-          keyExtractor={(item, index) => item.id}
-          renderItem={({ item, index }) => {
-            return (
-              <LlCheckListQuestionCard005
-                key={item.id}
-                checkboxVisible={true}
-                checkboxOnPress={(answer) => {
-                }}
-                onPress={() => {
-                }}
-                style={{
-                  marginTop: 8
-                }}
-                no={index + 1}
-                answer={item}
-                title={item.title}
-                score={item.score}
-              />
-            )
-          }}
-          ListHeaderComponent={() => {
-            return (
-              <>
-              </>
-            )
-          }}
-          ListFooterComponent={
-            () => {
-              return (
-                <></>
-              )
-            }
-          }
+          data={RAW_QUESTIONS}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item, index }) => (
+            <LlStatisticsQuestionCard001
+              key={item.id}
+              checkboxVisible={true}
+              checked={hasChip(item.id)}
+              checkboxOnPress={handleToggleQuestion}
+              onPress={() => { }}
+              style={{ marginTop: 8 }}
+              no={index + 1}
+              answer={item}
+              title={`${item.title} ${section?.id}`}
+              score={item.score}
+            />
+          )}
         />
       )}
 
+      {/* ✅ 公式區塊 */}
       {step === 1 && (
         <WsPaddingContainer
           padding={0}
@@ -245,42 +179,21 @@ export default function Version3Block({
             borderRadius: 10,
           }}
         >
-          <FormulaRelationsMobileDemo
-            // data={...可自行丟入 API 結果整理後的陣列}
-            onEdit={(f) => {
-              console.log('edit:', f)
-              setModalVisibleSourceData(true)
-            }}
-            onPreviewAndDeleteData={(f) => console.log('preview&delete data:', f)}
-            onDelete={(f) => console.log('delete formula:', f)}
+          <RelationshipFormulaBlock
+            onPreviewAndDeleteData={setModalVisibleSourceData}
+            onEdit={() => {}}
+            onDelete={() => { }}
+            chips={chips}
+            statisticsId={statisticsId}
+            sectionId={section?.id}
           />
         </WsPaddingContainer>
       )}
-
-
     </View>
   );
 }
 
-/* ===== 小元件 ===== */
-function OutlineBtn({
-  label,
-  onPress,
-  style,
-  textStyle,
-}: {
-  label: string;
-  onPress: () => void;
-  style?: ViewStyle;
-  textStyle?: TextStyle;
-}) {
-  return (
-    <TouchableOpacity onPress={onPress} style={[styles.outlineBtn, style]}>
-      <Text style={[styles.outlineBtnTxt, textStyle]}>{label}</Text>
-    </TouchableOpacity>
-  );
-}
-
+/* ===== Chip 元件 ===== */
 function Chip({
   prefix,
   label,
@@ -301,7 +214,7 @@ function Chip({
           <Text style={styles.chipPrefixTxt}>{prefix}</Text>
         </View>
       )}
-      <Text style={styles.chipLabel} numberOfLines={1}>{label}</Text>
+      <Text style={styles.chipLabel} numberOfLines={2}>{label}</Text>
       {withInput && (
         <View style={styles.chipSmallInput}>
           <TextInput
@@ -322,34 +235,12 @@ function Chip({
 const styles = StyleSheet.create({
   root: { paddingTop: 2 },
   sectionTitle: { fontSize: 16, color: '#111', marginBottom: 6 },
-
-  /* 公式 */
-  formulaRow: { flexDirection: 'column', alignItems: 'stretch', marginBottom: 8 },
-  formulaPill: {
-    borderWidth: 2, borderColor: '#111', borderRadius: 6,
-    backgroundColor: '#fff', paddingHorizontal: 12, paddingVertical: 6,
-    width: '100%', minWidth: 0,
-  },
-  formulaText: { fontSize: 16, color: '#111', lineHeight: 22 },
-  actionGroupRow: {
-    flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 8, alignSelf: 'flex-start',
-  },
-  outlineBtn: {
-    paddingHorizontal: 12, paddingVertical: 6,
-    borderWidth: 2, borderColor: '#111', borderRadius: 16, backgroundColor: '#fff',
-  },
-  outlineBtnTxt: { color: '#111' },
-
-  /* 加號 */
-  addRow: { paddingVertical: 2, paddingHorizontal: 4, marginBottom: 8 },
-  addPlus: { fontSize: 28, color: '#111' },
-
-  /* Chips */
   chipsWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },
   chip: {
     flexDirection: 'row', alignItems: 'center',
     backgroundColor: '#f7f9fb', borderWidth: 1, borderColor: '#d9dbe2',
     borderRadius: 999, paddingHorizontal: 8, paddingVertical: 6,
+    marginRight: 8, marginTop: 8
   },
   chipPrefix: {
     width: 24, height: 24, borderRadius: 12,
@@ -357,7 +248,7 @@ const styles = StyleSheet.create({
     marginRight: 6,
   },
   chipPrefixTxt: { color: '#0b5aaa', fontSize: 12 },
-  chipLabel: { color: '#111', maxWidth: 160 },
+  chipLabel: { color: '#111', maxWidth: 160, paddingHorizontal: 8 },
   chipSmallInput: {
     marginLeft: 6, borderWidth: 1, borderColor: '#d9dbe2',
     borderRadius: 8, paddingHorizontal: 6, paddingVertical: 2, minWidth: 40, backgroundColor: '#fff',
@@ -368,17 +259,4 @@ const styles = StyleSheet.create({
     backgroundColor: '#e9edf2', alignItems: 'center', justifyContent: 'center',
   },
   chipCloseTxt: { color: '#111', fontSize: 14, lineHeight: 18 },
-
-  /* 檔案列 & 分頁 */
-  fileCard: {
-    backgroundColor: '#fff', borderRadius: 10, borderWidth: 1, borderColor: '#e5e8ef', overflow: 'hidden',
-  },
-  fileRow: { flexDirection: 'row', alignItems: 'center', padding: 12, gap: 10 },
-  checkbox: { width: 18, height: 18, borderRadius: 4, borderWidth: 2, borderColor: '#1e88e5' },
-  fileTitle: { flex: 1, fontSize: 16, color: '#111' },
-  pagerRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 12, paddingBottom: 12, gap: 8 },
-  pagerTxt: { color: '#555' },
-  pageInput: { borderWidth: 1, borderColor: '#d9dbe2', borderRadius: 10, paddingHorizontal: 10, paddingVertical: 4, minWidth: 46 },
-  pageInputTxt: { padding: 0, margin: 0, textAlign: 'center', color: '#111' },
-  goBtn: { paddingHorizontal: 12, paddingVertical: 6, backgroundColor: '#1e88e5', borderRadius: 16 },
 });

@@ -17,16 +17,13 @@ import { useSelector } from 'react-redux'
 import { createMaterialTopTabNavigator } from '@react-navigation/material-top-tabs';
 import store from '@/store'
 import { setIdleCounter } from '@/store/data';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { useLayoutEffect } from 'react';
-
-const Tab = createMaterialTopTabNavigator();
 
 const Act = ({ route, navigation }) => {
   const { width, height } = Dimensions.get('window')
   const { t, i18n } = useTranslation()
 
   const reRouteTabIndex = route.params?.tabIndex
+  const _alliance = route?.params?.alliance
 
   // Redux
   const currentIdleCounter = useSelector(state => state.data.idleCounter)
@@ -46,6 +43,7 @@ const Act = ({ route, navigation }) => {
         view: ActListing,
         props: {
           navigation: navigation,
+          _alliance: _alliance
         }
       },
       {
@@ -54,7 +52,8 @@ const Act = ({ route, navigation }) => {
         view: ActCollection,
         props: {
           navigation: navigation,
-          currentTabIndex: tabIndex
+          currentTabIndex: tabIndex,
+          _alliance: _alliance
         }
       },
       {
@@ -63,7 +62,8 @@ const Act = ({ route, navigation }) => {
         view: ActLibrary,
         props: {
           navigation: navigation,
-          currentTabIndex: tabIndex
+          currentTabIndex: tabIndex,
+          _alliance: _alliance
         }
       },
       {
@@ -72,7 +72,8 @@ const Act = ({ route, navigation }) => {
         view: ActChangeReport,
         props: {
           navigation: navigation,
-          currentTabIndex: tabIndex
+          currentTabIndex: tabIndex,
+          _alliance: _alliance
         }
       }
     ])
@@ -80,7 +81,7 @@ const Act = ({ route, navigation }) => {
 
   React.useEffect(() => {
     $_setTabItems()
-  }, [factory, systemClasses, tabIndex])
+  }, [factory, systemClasses, tabIndex, _alliance])
 
   React.useEffect(() => {
     if (reRouteTabIndex != undefined) {
@@ -110,6 +111,13 @@ const Act = ({ route, navigation }) => {
           : undefined,
     });
   }, [navigation, tabIndex]);
+
+  React.useEffect(() => {
+    const unsub = navigation.addListener('blur', () => {
+      settabIndex(0);
+    });
+    return unsub;
+  }, [navigation]);
 
   return (
     <>

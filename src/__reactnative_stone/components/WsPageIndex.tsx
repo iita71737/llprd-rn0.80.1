@@ -51,11 +51,9 @@ interface WsPageIndexProps {
 
 const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
   const { t } = useTranslation()
-  const { width, height } = Dimensions.get('window')
 
   // Redux
   const systemClasses = useSelector(state => state.data.systemClasses)
-  const currentIdleCounter = useSelector(state => state.data.idleCounter)
 
   // Props
   const {
@@ -100,9 +98,9 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
       },
       system_subclasses: S_SystemClass.getAllSubSystemClassesId(systemClasses),
       ...defaultFilterValue,
-      ...filtersValue
+      ...filtersValue,
     }
-  ), [defaultFilterValue]);
+  ), [defaultFilterValue, systemClasses]);
 
   // FUNC
   const $_onFilterSubmit = ($event: any) => {
@@ -138,6 +136,7 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
       );
     }
   }, [data, filtersValue, systemClasses]);
+
 
   const $_filterSubSystemClasses = (subclass: any) => {
     if (subclass) {

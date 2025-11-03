@@ -14,7 +14,8 @@ import {
   LlApiFail,
   WsIconBtn,
   LlSOSBtn001,
-  WsFlex
+  WsFlex,
+  WsSkeleton
 } from '@/components'
 import RoutesDashboard from '@/routes/RoutesDashboard'
 import RoutesMy from '@/routes/RoutesMy'
@@ -52,6 +53,7 @@ import S_DeviceToken from '@/__reactnative_stone/services/api/v1/device_token'
 import AsyncStorage from '@react-native-community/async-storage'
 import ViewAlertIndex from '@/views/Alert/Index'
 import ViewMy from '@/views/My'
+import Homepage from '@/views/Homepage';
 
 const RoutesFactory = ({ navigation, route }) => {
   const { t, i18n } = useTranslation();
@@ -62,6 +64,17 @@ const RoutesFactory = ({ navigation, route }) => {
   const currentUserScope = useSelector(state => state.data.userScopes)
   const currentFactory = useSelector(state => state.data.currentFactory)
   const currentViewMode = useSelector(state => state.data.currentViewMode)
+
+  // 1) 依 currentFactory 決定 initialRoute，只在 factory 變動時重算
+  const initialRouteName = React.useMemo(() => {
+    if (!currentFactory) return null;
+    if (currentFactory.is_alliance_home_page == 1) return 'Homepage';
+    return scopeSubscriptions(currentFactory, 'board') ? 'MyIndex' : 'RoutesMenu';
+  }, [
+    currentFactory?.id,         
+    currentFactory?.is_alliance_home_page,
+    currentUserScope
+  ]);
 
   // STATE
   const [deviceToken, setDeviceToken] = React.useState()
@@ -213,55 +226,161 @@ const RoutesFactory = ({ navigation, route }) => {
 
   return (
     <>
-      <Tab.Navigator
-        // lazy={false}
-        optimizationsEnabled={true}
-        unmountOnBlur={true}
-        initialRouteName={'MyIndex'}
-        screenOptions={({ route }) => ({
-          headerShown: false,
-          tabBarShowLabel: false,
-          activeTintColor: $color.primary,
-          showLabel: false,
-          tabBarVisible: setRoutesMenuTabBarVisible(route),
-          tabBarButton: [
-            "RoutesCheckList",
-            "RoutesAudit",
-            'RoutesContractorEnter',
-            'RoutesTask',
-            'RoutesTraining',
-            'RoutesLicense',
-            'RoutesEvent',
-            'RoutesChange',
-            'RoutesContractors',
-            'Menu',
-          ].includes(route.name)
-            ? () => {
-              return null;
-            }
-            : undefined,
-        })}
-      >
-        <Tab.Screen
-          name="DashboardFactory"
-          component={ViewDashboardFactory}
-          options={{
-            tabBarTestID: 'DashboardFactory',
-            unmountOnBlur: false,
-            tabBarLabel: t('概況'),
-            headerBackTitleVisible: false,
-            tabBarIcon: ({ focused, color, size }) => (
-              <WsIcon
-                name={focused ? 'll-nav-pie-filled' : 'll-nav-pie-outline'}
-                color={color}
-                size={32}
-              />
-            ),
-          }}
-          listeners={({ navigation, route }) => ({
-            tabPress: (e) => {
-              if (currentViewMode === 'factory') {
-                if (!scopePermission(['dashboard-read'], currentUserScope)) {
+      {initialRouteName && currentFactory && (
+        <Tab.Navigator
+          key={`${currentFactory?.id}-${initialRouteName}`}
+          // lazy={false}
+          optimizationsEnabled={true}
+          unmountOnBlur={true}
+          initialRouteName={initialRouteName}
+          screenOptions={({ route }) => ({
+            headerShown: false,
+            tabBarShowLabel: false,
+            activeTintColor: $color.primary,
+            showLabel: false,
+            tabBarVisible: setRoutesMenuTabBarVisible(route),
+            tabBarButton: [
+              "RoutesCheckList",
+              "RoutesAudit",
+              'RoutesContractorEnter',
+              'RoutesTask',
+              'RoutesTraining',
+              'RoutesLicense',
+              'RoutesEvent',
+              'RoutesChange',
+              'RoutesContractors',
+              'Menu',
+            ].includes(route.name)
+              ? () => {
+                return null;
+              }
+              : undefined,
+          })}
+        >
+
+          <Tab.Screen
+            name="Homepage"
+            component={Homepage}
+            options={{
+              tabBarButton: currentFactory?.is_alliance_home_page == 1
+                ? undefined
+                : () => null,
+              unmountOnBlur: true,
+              tabBarIcon: ({ focused, color, size }) => (
+                <WsIcon
+                  name={focused ? 'md-home' : 'md-home'}
+                  color={color}
+                  size={32}
+                />
+              ),
+            }}
+            backBehavior={'history'}
+          />
+
+          <Tab.Screen
+            name="DashboardFactory"
+            component={ViewDashboardFactory}
+            options={{
+              tabBarButton: scopeSubscriptions(currentFactory, 'dashboard')
+                ? undefined
+                : () => null,
+              tabBarTestID: 'DashboardFactory',
+              unmountOnBlur: false,
+              tabBarLabel: t('概況'),
+              headerBackTitleVisible: false,
+              tabBarIcon: ({ focused, color, size }) => (
+                <WsIcon
+                  name={focused ? 'll-nav-pie-filled' : 'll-nav-pie-outline'}
+                  color={color}
+                  size={32}
+                />
+              ),
+            }}
+            listeners={({ navigation, route }) => ({
+              tabPress: (e) => {
+                if (currentViewMode === 'factory') {
+                  if (!scopePermission(['dashboard-read'], currentUserScope)) {
+                    Alert.alert(
+                      t('您無此單位內相關權限，請聯絡系統管理員'),
+                      "",
+                      [
+                        {
+                          text: "我知道了",
+                          onPress: () => {
+                            navigation.navigate('RoutesMenu')
+                          }
+                        }
+                      ]
+                    )
+                    e.preventDefault();
+                  }
+                } else if (currentViewMode === 'organization') {
+                  if (!scopePermission(['organization-dashboard-read'], currentUserScope)) {
+                    Alert.alert(
+                      t('您無此單位內相關權限，請聯絡系統管理員'),
+                      "",
+                      [
+                        {
+                          text: "我知道了",
+                          onPress: () => {
+                            navigation.navigate('RoutesMenu')
+                          }
+                        }
+                      ]
+                    )
+                    e.preventDefault();
+                  }
+                }
+              },
+            })}
+          />
+
+          <Tab.Screen
+            name="MyIndex"
+            component={ViewMy}
+            options={{
+              tabBarButton: scopeSubscriptions(currentFactory, 'board')
+                ? undefined
+                : () => null,
+              tabBarTestID: 'MyIndex',
+              unmountOnBlur: true,
+              tabBarLabel: t('看板'),
+              tabBarIcon: ({ focused, color, size }) => (
+                <WsIcon
+                  name={focused ? 'll-nav-board' : 'll-nav-board-outline'}
+                  color={color}
+                  size={32}
+                />
+              ),
+            }}
+            backBehavior={'history'}
+          />
+
+          <Tab.Screen
+            name="RoutesAlert"
+            component={ViewAlertIndex}
+            options={{
+              tabBarButton: scopeSubscriptions(currentFactory, 'alert')
+                ? undefined
+                : () => null,
+              tabBarTestID: 'RoutesAlert',
+              unmountOnBlur: true,
+              ...gOption.headerOption,
+              tabBarLabel: t('警示'),
+              tabBarIcon: ({ focused, color, size }) => (
+                <WsIcon
+                  name={focused ? 'll-nav-alert-filled' : 'll-nav-alert-outline'}
+                  color={color}
+                  size={32}
+                />
+              ),
+            }}
+            initialParams={{
+              title: t('警示')
+            }}
+            listeners={({ navigation, route }) => ({
+              tabPress: (e) => {
+                if (!scopePermission('alert-read', currentUserScope)) {
                   Alert.alert(
                     t('您無此單位內相關權限，請聯絡系統管理員'),
                     "",
@@ -276,8 +395,33 @@ const RoutesFactory = ({ navigation, route }) => {
                   )
                   e.preventDefault();
                 }
-              } else if (currentViewMode === 'organization') {
-                if (!scopePermission(['organization-dashboard-read'], currentUserScope)) {
+              },
+            })}
+            backBehavior={'history'}
+          />
+
+          <Tab.Screen
+            name="Act"
+            component={scopeFilterScreen('act-read', ViewAct)}
+            options={{
+              tabBarButton: scopeSubscriptions(currentFactory, 'act')
+                ? undefined
+                : () => null,
+              tabBarTestID: 'Act',
+              headerShown: true,
+              headerTitle: t('法規'),
+              ...gOption.headerOption,
+              tabBarIcon: ({ focused, color, size }) => (
+                <WsIcon
+                  name={focused ? 'll-nav-law-filled' : 'll-nav-law-outline'}
+                  color={color}
+                  size={32}
+                />
+              ),
+            }}
+            listeners={({ navigation, route }) => ({
+              tabPress: (e) => {
+                if (!scopePermission('act-read', currentUserScope)) {
                   Alert.alert(
                     t('您無此單位內相關權限，請聯絡系統管理員'),
                     "",
@@ -292,127 +436,35 @@ const RoutesFactory = ({ navigation, route }) => {
                   )
                   e.preventDefault();
                 }
+              },
+              blur: (e) => {
               }
-            },
-          })}
-        />
-        <Tab.Screen
-          name="MyIndex"
-          component={ViewMy}
-          options={{
-            tabBarTestID: 'MyIndex',
-            unmountOnBlur: true,
-            tabBarLabel: t('看板'),
-            tabBarIcon: ({ focused, color, size }) => (
-              <WsIcon
-                name={focused ? 'll-nav-board' : 'll-nav-board-outline'}
-                color={color}
-                size={32}
-              />
-            ),
-          }}
-          backBehavior={'history'}
-        />
-        <Tab.Screen
-          name="RoutesAlert"
-          component={ViewAlertIndex}
-          options={{
-            tabBarTestID: 'RoutesAlert',
-            unmountOnBlur: true,
-            ...gOption.headerOption,
-            tabBarLabel: t('警示'),
-            tabBarIcon: ({ focused, color, size }) => (
-              <WsIcon
-                name={focused ? 'll-nav-alert-filled' : 'll-nav-alert-outline'}
-                color={color}
-                size={32}
-              />
-            ),
-          }}
-          initialParams={{
-            title: t('警示')
-          }}
-          listeners={({ navigation, route }) => ({
-            tabPress: (e) => {
-              if (!scopePermission('alert-read', currentUserScope)) {
-                Alert.alert(
-                  t('您無此單位內相關權限，請聯絡系統管理員'),
-                  "",
-                  [
-                    {
-                      text: "我知道了",
-                      onPress: () => {
-                        navigation.navigate('RoutesMenu')
-                      }
-                    }
-                  ]
-                )
-                e.preventDefault();
-              }
-            },
-          })}
-          backBehavior={'history'}
-        />
-        <Tab.Screen
-          name="Act"
-          component={scopeFilterScreen('act-read', ViewAct)}
-          options={{
-            tabBarTestID: 'Act',
-            headerShown: true,
-            headerTitle: t('法規'),
-            ...gOption.headerOption,
-            tabBarIcon: ({ focused, color, size }) => (
-              <WsIcon
-                name={focused ? 'll-nav-law-filled' : 'll-nav-law-outline'}
-                color={color}
-                size={32}
-              />
-            ),
-          }}
-          listeners={({ navigation, route }) => ({
-            tabPress: (e) => {
-              if (!scopePermission('act-read', currentUserScope)) {
-                Alert.alert(
-                  t('您無此單位內相關權限，請聯絡系統管理員'),
-                  "",
-                  [
-                    {
-                      text: "我知道了",
-                      onPress: () => {
-                        navigation.navigate('RoutesMenu')
-                      }
-                    }
-                  ]
-                )
-                e.preventDefault();
-              }
-            },
-            blur: (e) => {
-            }
-          })}
-          backBehavior={'history'}
-        />
-        <Tab.Screen
-          name="RoutesMenu"
-          component={RoutesMenu}
-          options={({ route }) => ({
-            tabBarTestID: 'RoutesMenu',
-            tabBarLabel: t('選單'),
-            tabBarIcon: ({ color, size }) => (
-              <WsIcon
-                name="ll-nav-app-menu"
-                color={color}
-                size={32}
-              />
-            ),
-            tabBarVisible: setRoutesMenuTabBarVisible(route)
-          })}
-          listeners={({ navigation }) => ({
-            blur: () => navigation.setParams({ screen: undefined }),
-          })}
-          backBehavior={'history'}
-        />
-      </Tab.Navigator >
+            })}
+            backBehavior={'history'}
+          />
+
+          <Tab.Screen
+            name="RoutesMenu"
+            component={RoutesMenu}
+            options={({ route }) => ({
+              tabBarTestID: 'RoutesMenu',
+              tabBarLabel: t('選單'),
+              tabBarIcon: ({ color, size }) => (
+                <WsIcon
+                  name="ll-nav-app-menu"
+                  color={color}
+                  size={32}
+                />
+              ),
+              tabBarVisible: setRoutesMenuTabBarVisible(route)
+            })}
+            listeners={({ navigation }) => ({
+              blur: () => navigation.setParams({ screen: undefined }),
+            })}
+            backBehavior={'history'}
+          />
+        </Tab.Navigator >
+      )}
     </>
   )
 }
