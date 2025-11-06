@@ -2010,9 +2010,9 @@ PODS:
     - React-Codegen
     - React-RCTFabric
     - ReactCommon/turbomodule/core
-  - react-native-maps (1.24.7):
-    - react-native-maps/Maps (= 1.24.7)
-  - react-native-maps/Generated (1.24.7):
+  - react-native-maps (1.26.18):
+    - react-native-maps/Maps (= 1.26.18)
+  - react-native-maps/Generated (1.26.18):
     - boost
     - DoubleConversion
     - fast_float
@@ -2041,7 +2041,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - SocketRocket
     - Yoga
-  - react-native-maps/Maps (1.24.7):
+  - react-native-maps/Maps (1.26.18):
     - boost
     - DoubleConversion
     - fast_float
@@ -3765,7 +3765,7 @@ SPEC CHECKSUMS:
   react-native-geolocation: f01ad4718ad1d015d0c0dd12a6f707354022530e
   react-native-heic-converter: dff4b6e0e37dab29d54e58e644ff9c6804d6db47
   react-native-image-picker: 696d43cf9f9042195b8b56991fd5934b47b646f3
-  react-native-maps: bfae434f76574954585b6c8b04c52953b78f39e9
+  react-native-maps: 8ef00f6a74d6c1f4e325a824ce106ff70872b3f3
   react-native-mmkv: 7fb4729ad5cb787a4394e6c4bd48e4b8ec30f25c
   react-native-netinfo: 2e3c27627db7d49ba412bfab25834e679db41e21
   react-native-pager-view: 6e60acfd433ace1a7a1af75bd80b619a41478640
@@ -3834,6 +3834,6 @@ SPEC CHECKSUMS:
   VisionCamera: 9a8f98ae344fe5d148f84bb45829f9e4caab9d2f
   Yoga: daa1e4de4b971b977b23bc842aaa3e135324f1f3
 
-PODFILE CHECKSUM: f7754cffa6619867a9f4f54389f99b62ace7f656
+PODFILE CHECKSUM: cbd3013aff63e7e722d5cc64d5e0ae61575aed90
 
 COCOAPODS: 1.16.2

@@ -36,11 +36,11 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>$(PRODUCT_NAME) needs access to your Camera.</string>
+	<string>$(PRODUCT_NAME) 會使用相機拍攝照片／影片，以上傳事故現場、設備檢查紀錄等。例如在「檢查紀錄新增」頁面拍攝並上傳現場照片作為佐證。</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>$(PRODUCT_NAME) Authentication with TouchId or FaceID</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string></string>
+	<string>$(PRODUCT_NAME) 會在您使用地圖或附近功能時讀取定位，以顯示您目前位置與周邊資源。例如在「地圖」頁面定位您所在位置，幫助指引到指定廠區。</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>$(PRODUCT_NAME) needs access to your Microphone.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
