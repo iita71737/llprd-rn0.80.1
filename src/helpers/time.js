@@ -3,6 +3,33 @@ import moment from 'moment-timezone';
 import i18next from 'i18next'
 import H_time from '@/helpers/time';
 
+// ---------------- 這段是新加的共用小工具 ----------------
+const CN_DIGITS = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+
+function toChineseYearDigits(num) {
+  // 114 -> "一一四"
+  return String(num)
+    .split('')
+    .map(d => CN_DIGITS[Number(d)])
+    .join('');
+}
+
+function toChineseIntUnder100(n) {
+  // 1~99 -> "一"～"九十九"
+  if (n <= 10) {
+    return n === 10 ? '十' : CN_DIGITS[n];
+  }
+  if (n < 20) {
+    // 11~19: "十一" ~ "十九"
+    return '十' + CN_DIGITS[n % 10];
+  }
+  const tens = Math.floor(n / 10); // 十位
+  const ones = n % 10;            // 個位
+  // 20,30,...,90 -> "二十","三十"...
+  return CN_DIGITS[tens] + '十' + (ones === 0 ? '' : CN_DIGITS[ones]);
+}
+// ---------------------------------------------------------
+
 export default {
   getFactoryDayStartEndTime(factoryTimezone) {
     const state = store.getState()
@@ -95,18 +122,18 @@ export default {
     let _recordDays = null;
     switch (frequency) {
       case 'day':
-        _frequency = i18next.t('每{number}天',{number:frequencyTimes});
+        _frequency = i18next.t('每{number}天', { number: frequencyTimes });
         break;
       case 'week':
-        _frequency = i18next.t('每{number}週',{number:frequencyTimes});
-        _recordDays = recordDays.map(item => this.setWeekday(item.record_day )).toString(',');
+        _frequency = i18next.t('每{number}週', { number: frequencyTimes });
+        _recordDays = recordDays.map(item => this.setWeekday(item.record_day)).toString(',');
         break;
       case 'month':
-        _frequency = i18next.t('每{number}個月',{number:frequencyTimes});
+        _frequency = i18next.t('每{number}個月', { number: frequencyTimes });
         _recordDays = recordDays.map(item => item.record_day === 'last_day' ? i18next.t('最後一天') : item.record_day).toString(',');
         break;
       case 'year':
-        _frequency = i18next.t('每{number}年',{number:frequencyTimes});
+        _frequency = i18next.t('每{number}年', { number: frequencyTimes });
         break;
       default:
         break;
@@ -136,4 +163,30 @@ export default {
     }
     return result;
   },
+  getRocChineseDateTime(time, isSourceUtcTime = false, tz) {
+    console.log(time, 'timeQAQ')
+    if (!time) return '';
+    let m
+    if (isSourceUtcTime) {
+      m = moment.utc(time)
+      if (tz) m = m.tz(tz)        // ✅ UTC → 指定時區（會換時間）
+    } else {
+      m = tz ? moment.tz(time, tz) : moment(time) // ✅ 用 tz 解析（不換時間）
+    }
+    // 確保 weekday 是中文（如果你有載入 zh-tw）
+    m = m.locale('zh-tw');
+    const rocYear = m.year() - 1911;
+    const yearText = `${toChineseYearDigits(rocYear)}年`;
+    const month = m.month() + 1;
+    const day = m.date();
+    const monthText = `${toChineseIntUnder100(month)}月`;
+    const dayText = `${toChineseIntUnder100(day)}日`;
+    const weekdayText = `（${m.format('dddd')}）`;
+    const hour = m.hour();
+    const meridiem = hour < 12 ? '上午' : '下午';
+    const hour12 = Number(m.format('h'));
+    const minute = m.format('mm');
+    const timeText = `${meridiem}${hour12}時${minute}分`;
+    return `${yearText}${monthText}${dayText}${weekdayText}${timeText}`;
+  }
 }

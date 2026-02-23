@@ -75,7 +75,7 @@ const Menu = ({ navigation }) => {
   const currentUser = useSelector(state => state.data.currentUser)
   const currentUserScope = useSelector(state => state.data.userScopes)
   const currentRefreshCounter = useSelector(state => state.data.refreshCounter)
-  
+
 
   // States
   const [manageList, setManageList] = React.useState([])
@@ -161,16 +161,23 @@ const Menu = ({ navigation }) => {
         key: 'file',
         title: t('文件檔案庫'),
         bg: require('@/assets/img/file-store-management.jpg'),
-        perm: true,
+        perm: 'system-file-read',
         nav: () => navigation.navigate('RoutesApp', { screen: 'FileStore' }),
       },
       {
-        key: 'statistic',
-        title: t('數量統計管理'),
-        bg: require('@/assets/img/audit-management.jpg'),
-        perm: true,
-        nav: () => navigation.push('RoutesStatistics', { screen: 'StatisticsIndex' }),
+        key: 'meeting',
+        title: t('議事'),
+        bg: require('@/assets/img/file-store-management.jpg'),
+        perm: 'meeting-read',
+        nav: () => navigation.navigate('RoutesPDFTool', { screen: 'PDFToolAdminIndex' }),
       },
+      // {
+      //   key: 'factory-statistic',
+      //   title: t('數量統計管理'),
+      //   bg: require('@/assets/img/audit-management.jpg'),
+      //   perm: true,
+      //   nav: () => navigation.push('RoutesStatistics', { screen: 'StatisticsIndex' }),
+      // },
     ]
 
     const list = FEATURE_CONFIG
@@ -280,7 +287,7 @@ const Menu = ({ navigation }) => {
                   navigation.navigate('MyAccountSetting')
                 }}
               />
-              
+
               {scopePermission('sos-create', currentUserScope) && (
                 <WsPaddingContainer>
                   <LlSOSBtn002
@@ -444,6 +451,36 @@ const Menu = ({ navigation }) => {
                       />
                     </WsPaddingContainer>
                   </>
+                )}
+
+              {scopePermission('meeting-read', currentUserScope) &&
+                scopeSubscriptions(currentFactory, 'meeting') && (
+                  <LlNavButton001
+                    style={{
+                      backgroundColor: $color.white
+                    }}
+                    iconLeft="ll-esh-file"
+                    onPress={(e) => {
+                      if (!scopePermission('meeting-read', currentUserScope)) {
+                        Alert.alert(
+                          t('您無此單位內相關權限，請聯絡系統管理員'),
+                          "",
+                          [
+                            {
+                              text: t("確定"),
+                              onPress: () => {
+                                navigation.navigate('RoutesMenu')
+                              }
+                            }
+                          ]
+                        )
+                        e.preventDefault();
+                      } else if (scopePermission('meeting-read', currentUserScope)) {
+                        navigation.navigate('RoutesPDFTool', { screen: 'PDFToolAdminIndex' })
+                      }
+                    }}>
+                    {t('議事')}
+                  </LlNavButton001>
                 )}
 
 

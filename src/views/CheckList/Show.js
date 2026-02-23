@@ -334,14 +334,6 @@ const CheckListShow = ({ route }) => {
 
   const $_setTabItems = () => {
     setTabItems([
-      // {
-      //   value: 'CheckListResultOverview',
-      //   label: t('總覽'),
-      //   view: CheckListOverview,
-      //   props: {
-      //     id: id
-      //   }
-      // },
       {
         value: 'CheckListQuestion',
         label: t('題目'),
@@ -743,7 +735,7 @@ const CheckListShow = ({ route }) => {
         to="CheckList"
         modelName="checklist"
         visible={dialogVisible}
-        title={t('確定刪除嗎？')}
+        text={t('確定刪除嗎？')}
         setVisible={setDialogVisible}
       />
       <WsDialog

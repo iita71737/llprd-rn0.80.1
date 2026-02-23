@@ -23,10 +23,6 @@ import { useSelector } from 'react-redux'
 import { useTranslation } from 'react-i18next'
 import S_SystemClass from '@/__reactnative_stone/services/api/v1/system_class'
 import { isEqual } from 'lodash'
-import store from '@/store'
-import {
-  setIdleCounter
-} from '@/store/data'
 
 interface WsPageIndexProps {
   modelName: string;
@@ -42,8 +38,7 @@ interface WsPageIndexProps {
   ListHeaderComponentVisible: boolean;
   filterVisible: boolean;
   mode: string;
-  data: any[];
-  // onScroll: ($event: any) => void;
+  data?: any[];
   ListFooterComponent: any;
   onRefresh: ($event: any) => void;
   searchLabel: string;
@@ -71,7 +66,7 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
     renderItem,
     filterVisible = true,
     mode = 'infiniteScroll',
-    data,
+    data = [],
     emptyTitle = t('目前尚無資料'),
     emptyText = '',
     ListHeaderComponent,
@@ -80,7 +75,8 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
     searchLabel,
     ListFooterComponent,
     scrollToTargetIndex,
-    onRefresh
+    onRefresh,
+    TARGET_INDEX_HIDE
   } = props
 
   // States
@@ -126,7 +122,7 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
 
   // FUNC
   const filteredSystemClasses = useMemo(() => {
-    if (data) {
+    if (data && data.length > 0) {
       return data.filter((item: any) =>
         item.system_subclasses.some((subclass: any) => filtersValue.system_subclasses.includes(subclass.id))
       );
@@ -172,25 +168,26 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
 
   return (
     <>
-      {showFilterBtn && (
-        <WsIconBtn
-          testID={'WsFilter002'}
-          name="bih-filter"
-          underlayColor={$color.primary}
-          underlayColorPressIn={$color.primary2d}
-          color={$color.white}
-          size={24}
-          style={{
-            zIndex: 999,
-            position: 'absolute',
-            bottom: 16,
-            right: 16,
-          }}
-          onPress={() => {
-            setModalVisible(true)
-          }}
-        />
-      )}
+      {showFilterBtn &&
+        mode !== 'pagination' && (
+          <WsIconBtn
+            testID={'WsFilter002'}
+            name="bih-filter"
+            underlayColor={$color.primary}
+            underlayColorPressIn={$color.primary2d}
+            color={$color.white}
+            size={24}
+            style={{
+              zIndex: 999,
+              position: 'absolute',
+              bottom: 16,
+              right: 16,
+            }}
+            onPress={() => {
+              setModalVisible(true)
+            }}
+          />
+        )}
       <WsFilter002
         visible={modalVisible}
         setModalVisible={setModalVisible}
@@ -217,6 +214,7 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
           emptyText={isEqual(filtersValue, defaultFilterValue) ? t(emptyText) : t('請重新設定您的篩選條件')}
           ListFooterComponent={ListFooterComponent}
           ListHeaderComponent={ListHeaderComponent}
+          TARGET_INDEX_HIDE={TARGET_INDEX_HIDE}
           renderItem={({ item, index, items, isLastItem }: { item: any, index: number, items: any, isLastItem: any }) => {
             return (
               renderItem({
@@ -297,7 +295,7 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
           modelName={modelName}
           serviceIndexKey={serviceIndexKey}
           params={_params}
-          searchLabel={t('搜尋')}
+          searchLabel={searchLabel}
           filterFields={filterFields}
           searchVisible={searchVisible}
           emptyTitle={t('目前尚無資料')}
@@ -313,6 +311,7 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
           }}
           ListFooterComponent={ListFooterComponent}
           ListHeaderComponent={ListHeaderComponent}
+          TARGET_INDEX_HIDE={TARGET_INDEX_HIDE}
         ></WsInfiniteScrollPagination>
       )}
     </>

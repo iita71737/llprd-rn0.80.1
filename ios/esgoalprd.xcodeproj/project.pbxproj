@@ -3,7 +3,7 @@
 	archiveVersion = 1;
 	classes = {
 	};
-	objectVersion = 54;
+	objectVersion = 70;
 	objects = {
 
 /* Begin PBXBuildFile section */
@@ -40,6 +40,10 @@
 		ED297162215061F000B7C4FE /* JavaScriptCore.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = JavaScriptCore.framework; path = System/Library/Frameworks/JavaScriptCore.framework; sourceTree = SDKROOT; };
 /* End PBXFileReference section */
 
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		B2BB186D2F4BE90C00383470 /* meetingTemplate */ = {isa = PBXFileSystemSynchronizedRootGroup; explicitFileTypes = {}; explicitFolders = (); path = meetingTemplate; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
 /* Begin PBXFrameworksBuildPhase section */
 		13B07F8C1A680F5B00A75B9A /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
@@ -55,6 +59,7 @@
 		13B07FAE1A68108700A75B9A /* esgoalprd */ = {
 			isa = PBXGroup;
 			children = (
+				B2BB186D2F4BE90C00383470 /* meetingTemplate */,
 				B2D392F32E376E660094B04F /* batchArticleExample.xlsx */,
 				B2D392F42E376E660094B04F /* example.xlsx */,
 				B2B652912E2F6396005CD26E /* esgoalprd.entitlements */,
@@ -137,6 +142,9 @@
 			buildRules = (
 			);
 			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				B2BB186D2F4BE90C00383470 /* meetingTemplate */,
 			);
 			name = esgoalprd;
 			productName = esgoalprd;
@@ -310,7 +318,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 6.0.14;
+				MARKETING_VERSION = 6.0.15;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",
@@ -345,7 +353,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 6.0.14;
+				MARKETING_VERSION = 6.0.15;
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-ObjC",

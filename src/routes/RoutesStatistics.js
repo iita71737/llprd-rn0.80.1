@@ -34,26 +34,15 @@ const StackSetting = createStackNavigator()
 import StatisticsShow from '@/views/Statistics/Show'
 import StatisticsRecordCreate from '@/views/Statistics/Create/StatisticsRecordCreate'
 import AsyncStorage from '@react-native-community/async-storage'
-import { nanoid } from 'nanoid/non-secure';
+import S_FactoryStatictisGroup from '@/services/api/v1/factory_statistic_group'
 
 const RoutesStatistics = ({ navigation }) => {
   // i18n
   const { t, i18n } = useTranslation()
 
   // Redux
-  const factory = useSelector(state => state.data.currentFactory)
+  const currentFactory = useSelector(state => state.data.currentFactory)
   const currentUser = useSelector(state => state.stone_auth.currentUser)
-  const offlineMsg = useSelector(state => state.data.offlineMsg);
-
-  // STORAGE
-  const storeData = async (value) => {
-    try {
-      const jsonValue = JSON.stringify(value);
-      // await AsyncStorage.setItem('offlineTempMsg', jsonValue);
-    } catch (e) {
-      // saving error
-    }
-  };
 
   // Fields
   const fields = {
@@ -127,7 +116,7 @@ const RoutesStatistics = ({ navigation }) => {
         }
       }
     },
-    time_unit: {
+    time_interval: {
       label: t('時間單位'),
       type: 'picker',
       rules: 'required',
@@ -149,7 +138,7 @@ const RoutesStatistics = ({ navigation }) => {
       customizedNameKey: 'userAndEmail',
       rules: 'required'
     },
-    user_factory_role_templates: {
+    roles: {
       type: 'multipleBelongstomany',
       label: t('限閱角色'),
       placeholder: t('選擇'),
@@ -185,7 +174,7 @@ const RoutesStatistics = ({ navigation }) => {
       testID: '事件說明'
     },
     file_attaches: {
-      modelName: 'event',
+      modelName: 'factory_statistic_group',
       type: 'Ll_filesAndImages',
       label: t('附件'),
     }
@@ -214,12 +203,12 @@ const RoutesStatistics = ({ navigation }) => {
             'name',
             'owner',
             'users',
-            'user_factory_role_templates',
+            'roles',
             'factory_tags',
             'remark',
             'date_picker_type',
             'dynamic_data_time',
-            'time_unit',
+            'time_interval',
             'start_time',
             'end_time',
             'system_subclasses',
@@ -361,7 +350,7 @@ const RoutesStatistics = ({ navigation }) => {
       rules: 'required'
     },
     file_attaches: {
-      modelName: 'event',
+      modelName: 'factory_statistic_group',
       type: 'Ll_filesAndImages',
       label: t('附件'),
     }
@@ -369,58 +358,49 @@ const RoutesStatistics = ({ navigation }) => {
 
   // 新增事件
   const submitStatisticsCreate = async (data, navigation) => {
-    const _id = nanoid()
+    console.log(data,'data111')
+    const _data = await S_FactoryStatictisGroup.getFormattedData(data, currentFactory, currentUser)
+    console.log(_data,'_data222')
     try {
-      // 1️⃣ 為每筆資料加上唯一 ID（不影響原物件）
-      const withId = {
-        ...data,
-        id: _id, // ✅ 自動產生 UUID
-        created_at: new Date().toISOString(), // （可選）附上建立時間
-      };
-      console.log(withId, '📦 儲存資料物件');
-      // 2️⃣ 將物件轉成 JSON
-      const jsonValue = JSON.stringify(withId);
-      // 3️⃣ 寫入本地儲存
-      await AsyncStorage.setItem(`@statistics_data`, jsonValue);
-      console.log(jsonValue, '✅ 資料已成功儲存');
-      // 4️⃣ 導向其他頁面
-      navigation.navigate('StatisticsIndex', { data: withId });
+      const res = await S_FactoryStatictisGroup.create({
+        data: _data
+      }).then(res => {
+        navigation.replace('RoutesStatistics', {
+          screen: 'StatisticsShow',
+          params: {
+            id: res.id,
+            refreshKey: Date.now()
+          }
+        })
+      })
     } catch (e) {
-      console.error('❌ 儲存失敗:', e);
+      console.error(e);
+      navigation.navigate('StatisticsIndex')
     }
   }
 
   // 編輯事件
   const submitStatisticsEdit = async (data, modelId, versionId, navigation) => {
-    console.log('submitStatisticsEdit');
-    // const _data = await S_Event.getFormattedData(data, currentUser)
-    // try {
-    //   await S_Event.update({
-    //     data: _data,
-    //     modelId: modelId
-    //   })
-    //     .then(() => {
-    //       Alert.alert('事件編輯成功')
-    //     })
-    // } catch (e) {
-    //   console.error(e);
-    //   const _offlineTempMsg = {
-    //     service: `event`,
-    //     method: `update`,
-    //     modelId: modelId,
-    //     data: _data
-    //   };
-    //   offlineMsg.push(_offlineTempMsg);
-    //   storeData(offlineMsg);
-    //   store.dispatch(setOfflineMsg(offlineMsg));
-    // } finally {
-    //   navigation.navigate({
-    //     name: 'EventShow',
-    //     params: {
-    //       id: modelId
-    //     }
-    //   })
-    // }
+    const _data = await S_FactoryStatictisGroup.getFormattedData(data, currentFactory, currentUser)
+    try {
+      const res = await S_FactoryStatictisGroup.update({
+        modelId: modelId,
+        data: _data
+      }).then(res => {
+         Alert.alert(t('編輯成功'))
+         navigation.replace('RoutesStatistics', {
+          screen: 'StatisticsShow',
+          params: {
+            id: res.id,
+            refreshKey: Date.now()
+          }
+        })
+
+      })
+    } catch (e) {
+      console.error(e);
+      navigation.navigate('StatisticsIndex')
+    }
   }
 
   return (
@@ -435,19 +415,6 @@ const RoutesStatistics = ({ navigation }) => {
           options={({ navigation }) => ({
             title: t('數量統計管理'),
             ...$option.headerOption,
-            headerLeft: () => (
-              <WsIconBtn
-                testID="backButton"
-                name="md-chevron-left"
-                color={$color.white}
-                size={32}
-                style={{
-                }}
-                onPress={() => {
-                  navigation.goBack()
-                }}
-              />
-            ),
           })}
           initialParams={{
           }}
@@ -463,7 +430,7 @@ const RoutesStatistics = ({ navigation }) => {
           initialParams={{
             name: 'StatisticsCreate',
             title: t('新增數量統計'),
-            modelName: 'event',
+            modelName: 'factory_statistic_group',
             fields: fields,
             stepSettings: stepSettings,
             afterFinishingTo: 'StatisticsIndex',
@@ -473,15 +440,15 @@ const RoutesStatistics = ({ navigation }) => {
         <StackSetting.Screen
           name="StatisticsEdit"
           component={scopeFilterScreen('event-create', WsStepRoutesUpdate)}
-          options={{
+          options={({ navigation }) => ({
             title: t('編輯數量統計'),
             headerShown: false,
             ...$option.headerOption
-          }}
+          })}
           initialParams={{
             name: 'StatisticsEdit',
             title: t('編輯數量統計'),
-            modelName: 'event',
+            modelName: 'factory_statistic_group',
             fields: fields,
             stepSettings: stepSettings,
             afterFinishingTo: 'StatisticsIndex',

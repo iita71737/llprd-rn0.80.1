@@ -257,6 +257,11 @@ const WsStateForm = props => {
                         uploadBtnText={field.uploadBtnText}
                         uploadBtnIcon={field.uploadBtnIcon}
                         customizedNameKey={field.customizedNameKey}
+                        style={field.style}
+                        canOrder={field.canOrder}
+                        exportAttachmentName={field.exportAttachmentName}
+                        remind002={field.remind002}
+                        remindRenderItem002={field.remindRenderItem002}
                       />
                     )}
                   </View>
