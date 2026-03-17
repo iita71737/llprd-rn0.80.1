@@ -1074,6 +1074,8 @@ const WsState = React.forwardRef((props, ref) => {
           iconColor={iconColor}
           style={stateStyle}
           testID={testID}
+          onFocus={onFocus}
+          onBlur={onBlur}
         />
       )}
       {type == 'user_scopes' && (
@@ -1106,7 +1108,7 @@ const WsState = React.forwardRef((props, ref) => {
         </>
       )}
 
-      {errorMessage && (
+      {(errorMessage && !disabled) && (
         <>
           {errorMessage.map(errorMessageItem => (
             <WsErrorMessage key={errorMessageItem}>

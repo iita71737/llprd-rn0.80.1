@@ -237,6 +237,7 @@ import LlInfoContainer001 from './LlInfoContainer001'
 import LlCheckListRecordCard001 from './LlCheckListRecordCard001'
 import LlCheckListRecordCard002 from './LlCheckListRecordCard002'
 import LlCheckListRecordCard003 from './LlCheckListRecordCard003'
+import LlTaskTempalteResuePopup001 from './LlTaskTempalteResuePopup001'
 import LlToggleTabBar001 from './LlToggleTabBar001'
 import LlNavButton001 from './LlNavButton001'
 import LlAuditResultCard from './LlAuditResultCard'
@@ -390,7 +391,7 @@ import LlStatisticsQuestionCard001 from './LlStatisticsQuestionCard001'
 import LlPDFToolListCard001 from './LlPDFToolListCard001'
 import LlPDFMotionGroupCard001 from './LlPDFMotionGroupCard001'
 import LlPDFConvertingCard001 from './LlPDFConvertingCard001'
-import LlPDFCollapsibleCard001 from './LlPDFCollapsibleCard001'
+import LlTaskTemplateCard001 from './LlTaskTemplateCard001'
 
 export {
   WsPopup,
@@ -616,6 +617,7 @@ export {
   LlRiskCircleBubble,
   LlAuditListCard001,
   LlAuditManageFilter,
+  LlTaskTempalteResuePopup001,
   LlAuditQuestionCard001,
   LlSOSBtn001,
   LlBtn001,
@@ -784,5 +786,5 @@ export {
   LlPDFToolListCard001,
   LlPDFMotionGroupCard001,
   LlPDFConvertingCard001,
-  LlPDFCollapsibleCard001
+  LlTaskTemplateCard001
 }

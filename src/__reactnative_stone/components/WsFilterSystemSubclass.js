@@ -1,7 +1,7 @@
 // @refresh reset 
 import React from 'react'
 import { Pressable, View } from 'react-native'
-import { WsText, WsNavCheck, WsFlex } from '@/components'
+import { WsText, WsNavCheck, WsFlex, WsIcon } from '@/components'
 import $color from '@/__reactnative_stone/global/color'
 import { useSelector } from 'react-redux'
 import { useTranslation } from 'react-i18next'
@@ -14,39 +14,79 @@ const WsFilterSystemSubclass = props => {
   const { value, onChange } = props
 
   // Redux
+  const currentUser = useSelector(state => state.stone_auth.currentUser)
   const systemClasses = useSelector(state => state.data.systemClasses)
+  const currentFactory = useSelector(state => state.data.currentFactory)
+
+  const _factoryPermissionMatch = React.useMemo(() => {
+    const _currentFactoryId = currentFactory?.id
+    const _factoryItems = currentUser?.user_factory_system_subclasses
+    if (!_currentFactoryId || !Array.isArray(_factoryItems)) {
+      return null
+    }
+
+    return _factoryItems.find(item => {
+      return item?.factory?.id === _currentFactoryId
+    })
+  }, [currentFactory?.id, currentUser?.user_factory_system_subclasses])
+
+  const _factoryAllowedSubclasses = React.useMemo(() => {
+    if (!_factoryPermissionMatch || !Array.isArray(_factoryPermissionMatch.system_subclasses)) {
+      return []
+    }
+    return _factoryPermissionMatch.system_subclasses
+  }, [_factoryPermissionMatch])
+
+  const _factoryAllowedSubclassIds = React.useMemo(() => {
+    const _ids = []
+    _factoryAllowedSubclasses.forEach(systemSubclass => {
+      const _id = systemSubclass?.id
+      if (_id && !_ids.includes(_id)) {
+        _ids.push(_id)
+      }
+    })
+    return _ids
+  }, [_factoryAllowedSubclasses])
 
   const _allSubClasses = React.useMemo(() => {
-    const _value = value ? [...value] : []
+    const _value = []
+    if (!Array.isArray(systemClasses)) {
+      return _value
+    }
     systemClasses.forEach(systemClass => {
-      systemClass.system_subclasses.forEach(systemSubclass => {
-        _value.push(systemSubclass.id)
+      ; (systemClass?.system_subclasses || []).forEach(systemSubclass => {
+        if (!_value.includes(systemSubclass.id)) {
+          _value.push(systemSubclass.id)
+        }
       })
     })
-
     return _value
-  }, [systemClasses]);
+  }, [systemClasses])
+
+  const $_hasPermission = systemSubclass => {
+    return _factoryAllowedSubclassIds.includes(systemSubclass?.id)
+  }
 
   // Function
   const $_onSystemClassSelectAll = systemClass => {
     const _value = value ? [...value] : []
-    systemClass.system_subclasses.forEach(systemSubclass => {
-      if (!_value.includes(systemSubclass.id)) {
-        _value.push(systemSubclass.id)
-      }
-    })
+      ; (systemClass?.system_subclasses || []).forEach(systemSubclass => {
+        if (!_value.includes(systemSubclass.id)) {
+          _value.push(systemSubclass.id)
+        }
+      })
     onChange(_value)
   }
   const $_onSystemClassClearAll = systemClass => {
     const _value = value ? [...value] : []
-    systemClass.system_subclasses.forEach(systemSubclass => {
-      const tarIndex = _value.findIndex(e => {
-        return e == systemSubclass.id
+      ; (systemClass?.system_subclasses || []).forEach(systemSubclass => {
+        const tarIndex = _value.findIndex(e => {
+          return e == systemSubclass.id
+        })
+        if (tarIndex >= 0) {
+          _value.splice(tarIndex, 1)
+        }
       })
-      if (tarIndex >= 0) {
-        _value.splice(tarIndex, 1)
-      }
-    })
     onChange(_value)
   }
   const $_onSystemSubclassPress = ($event, systemSubclass) => {
@@ -82,35 +122,40 @@ const WsFilterSystemSubclass = props => {
     onChange(_allSubClasses)
   }
 
-  // 簡單的陣列相等：長度一樣且每個元素都在對方裡（用排序避免順序問題）
-  const arraysEqual = (a: number[] = [], b: number[] = []) => {
-    if (a.length !== b.length) return false
-    const aa = [...a].sort((x, y) => x - y)
-    const bb = [...b].sort((x, y) => x - y)
-    for (let i = 0; i < aa.length; i++) {
-      if (aa[i] !== bb[i]) return false
-    }
-    return true
-  }
-
   React.useEffect(() => {
     if (!Array.isArray(systemClasses) || systemClasses.length === 0) return
-    if (Array.isArray(value) && value.length > 0) return
+    // If value is already an array (including empty array), respect user choice.
+    // Only auto-fill defaults when value is undefined/null.
+    if (Array.isArray(value)) return
 
-    // 取得「全選」 id 清單（扁平 + 去重）
-    const allIds: number[] = []
-    systemClasses.forEach(sc => {
-      (sc?.system_subclasses ?? []).forEach(ssc => {
-        if (!allIds.includes(ssc.id)) allIds.push(ssc.id)
-      })
-    })
-
-    onChange(allIds)
-  }, [systemClasses, value, onChange])
+    onChange(_allSubClasses)
+  }, [systemClasses, _allSubClasses, value, onChange])
 
   // Render
   return (
     <>
+      <WsFlex
+        style={{
+          paddingHorizontal: 16,
+          paddingTop: 4
+        }}
+      >
+        <WsIcon
+          name="md-info-outline"
+          size={20}
+          color={$color.danger}
+        />
+        <WsText
+          color={$color.danger}
+          size={12}
+          style={{
+            marginLeft: 4
+          }}
+        >
+          {t('紅字為無權限')}
+        </WsText>
+      </WsFlex>
+
       {systemClasses && systemClasses.length > 0 && (
         <WsFlex
           style={{
@@ -171,7 +216,7 @@ const WsFilterSystemSubclass = props => {
                 color={$color.black}
                 size={14}
                 style={{
-                  flex: 1
+                  flex: 1,
                 }}
                 fontWeight="700">
                 {t(systemClass.name)}
@@ -204,7 +249,7 @@ const WsFilterSystemSubclass = props => {
                 </Pressable>
               </WsFlex>
             </WsFlex>
-            {systemClass.system_subclasses.map(
+            {(systemClass?.system_subclasses || []).map(
               (systemSubclass, systemSubclassIndex) => {
                 return (
                   <WsNavCheck
@@ -213,7 +258,9 @@ const WsFilterSystemSubclass = props => {
                     onChange={$event => {
                       $_onSystemSubclassPress($event, systemSubclass)
                     }}
-                    key={`${systemClassIndex} -${systemSubclassIndex} `}>
+                    fontColor={!$_hasPermission(systemSubclass) ? $color.danger : $color.black}
+                    key={`${systemClassIndex}-${systemSubclassIndex}`}
+                  >
                     {t(systemSubclass.name)}
                   </WsNavCheck>
                 )

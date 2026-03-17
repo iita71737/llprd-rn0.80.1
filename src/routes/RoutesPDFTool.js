@@ -36,7 +36,6 @@ import { useTranslation } from 'react-i18next'
 import ActChangeReportShow from '@/views/Act/ActChangeReport/Show'
 import $option from '@/__reactnative_stone/global/option'
 import $color from '@/__reactnative_stone/global/color'
-import ViewTaskShow from '@/views/Task/Show'
 import ViewCheckListTemplateShow from '@/views/CheckList/Template/CheckListTemplateShow'
 import ViewAuditTemplateShow from '@/views/Audit/Template/AuditTemplateShow'
 import ViewContractorsLicenseTemplateShow from '@/views/Contractors/Template/ContractorLicenseTemplateShow'
@@ -106,65 +105,65 @@ const RoutesPDFTool = () => {
       let isMounted = true
       const prepareSampleFiles = async () => {
         try {
-          const fileItems = [
-            {
-              fileName: 'schedule_template_sample.xlsx',
-              displayName: t('時序表範本樣本'),
-              fileType: 'xlsx',
-            },
-            {
-              fileName: 'agenda_template_sample.docx',
-              displayName: t('議程表範本樣本'),
-              fileType: 'docx',
-            },
-            {
-              fileName: 'attach_cover_template_sample.docx',
-              displayName: t('附件封面範本樣本'),
-              fileType: 'docx',
-            },
-            {
-              fileName: 'cover_template_sample.docx',
-              displayName: t('封面範本樣本'),
-              fileType: 'docx',
-            },
-            {
-              fileName: 'index_template_sample.docx',
-              displayName: t('目錄範本樣本'),
-              fileType: 'docx',
-            },
-            {
-              fileName: 'proposal_template_sample.docx',
-              displayName: t('提案單範本樣本'),
-              fileType: 'docx',
-            },
-          ]
+        const fileItems = [
+          {
+            fileName: 'schedule_template_sample.xlsx',
+            displayName: t('時序表範本樣本'),
+            fileType: 'xlsx',
+          },
+          {
+            fileName: 'agenda_template_sample.docx',
+            displayName: t('議程表範本樣本'),
+            fileType: 'docx',
+          },
+          {
+            fileName: 'attach_cover_template_sample.docx',
+            displayName: t('附件封面範本樣本'),
+            fileType: 'docx',
+          },
+          {
+            fileName: 'cover_template_sample.docx',
+            displayName: t('封面範本樣本'),
+            fileType: 'docx',
+          },
+          {
+            fileName: 'index_template_sample.docx',
+            displayName: t('目錄範本樣本'),
+            fileType: 'docx',
+          },
+          {
+            fileName: 'proposal_template_sample.docx',
+            displayName: t('提案單範本樣本'),
+            fileType: 'docx',
+          },
+        ]
 
-          const uris = []
-          for (const item of fileItems) {
-            const destPath = `${RNFS.DocumentDirectoryPath}/${item.fileName}`
-            const destUri = `file://${destPath}`
-            const exists = await RNFS.exists(destPath)
-            if (!exists) {
-              if (Platform.OS === 'ios') {
-                const bundlePath = `${RNFS.MainBundlePath}/${item.fileName}`
-                const bundleExists = await RNFS.exists(bundlePath)
-                if (bundleExists) {
-                  await RNFS.copyFile(bundlePath, destPath)
-                } else {
-                  console.warn('[RoutesPDFTool] sample file missing in bundle:', bundlePath)
-                }
+        const uris = []
+        for (const item of fileItems) {
+          const destPath = `${RNFS.DocumentDirectoryPath}/${item.fileName}`
+          const destUri = `file://${destPath}`
+          const exists = await RNFS.exists(destPath)
+          if (!exists) {
+            if (Platform.OS === 'ios') {
+              const bundlePath = `${RNFS.MainBundlePath}/${item.fileName}`
+              const bundleExists = await RNFS.exists(bundlePath)
+              if (bundleExists) {
+                await RNFS.copyFile(bundlePath, destPath)
               } else {
-                await RNFS.copyFileAssets(`meetingTemplate/${item.fileName}`, destPath)
+                console.warn('[RoutesPDFTool] sample file missing in bundle:', bundlePath)
               }
+            } else {
+              await RNFS.copyFileAssets(`meetingTemplate/${item.fileName}`, destPath)
             }
-            uris.push({
-              file: {
-                name: item.displayName,
-                file_type: item.fileType,
-                source_url: destUri,
-              },
-            })
           }
+          uris.push({
+            file: {
+              name: item.displayName,
+              file_type: item.fileType,
+              source_url: destUri,
+            },
+          })
+        }
 
           if (isMounted) {
             setSampleFileUris(uris)

@@ -1,3 +1,4 @@
+// @ts-nocheck
 import React from 'react'
 import {
   ScrollView,
@@ -49,6 +50,7 @@ import {
 import $color from '@/__reactnative_stone/global/color'
 import S_Task from '@/services/api/v1/task'
 import S_SubTask from '@/services/api/v1/sub_task'
+import S_Act from '@/services/api/v1/act'
 import AsyncStorage from '@react-native-community/async-storage'
 import moment from 'moment'
 import { useSelector } from 'react-redux'
@@ -76,10 +78,10 @@ const TaskShow = ({ navigation, route }) => {
   // Props
   const {
     id,
-    refreshKey
+    taskHeaderActionAt
   } = route.params
 
-  console.log(id, '=id=');
+  console.log(id, '=id=')
 
   // Redux
   const currentUser = useSelector(state => state.stone_auth.currentUser)
@@ -108,17 +110,51 @@ const TaskShow = ({ navigation, route }) => {
   const [task, setTask] = React.useState()
   const [currentSubtask, setCurrentSubtask] = React.useState()
 
-  const [replyAttaches, setReplyAttaches] = React.useState()
-  const [replyImages, setReplyImages] = React.useState()
-  const [reply, setReply] = React.useState()
-
-  const [reviewRemark, setReviewRemark] = React.useState()
-  const [reviewAttaches, setReviewAttaches] = React.useState()
-  const [reviewImages, setReviewImages] = React.useState()
+  const [subtaskForm, setSubtaskForm] = React.useState({
+    reply: undefined,
+    replyImages: undefined,
+    replyAttaches: undefined,
+    reviewRemark: undefined,
+    reviewImages: undefined,
+    reviewAttaches: undefined
+  })
+  const { reply, replyImages, replyAttaches, reviewRemark, reviewImages, reviewAttaches } = subtaskForm
+  const setReply = React.useCallback((value) => {
+    setSubtaskForm(prev => ({ ...prev, reply: value }))
+  }, [])
+  const setReplyImages = React.useCallback((value) => {
+    setSubtaskForm(prev => ({ ...prev, replyImages: value }))
+  }, [])
+  const setReplyAttaches = React.useCallback((value) => {
+    setSubtaskForm(prev => ({ ...prev, replyAttaches: value }))
+  }, [])
+  const setReviewRemark = React.useCallback((value) => {
+    setSubtaskForm(prev => ({ ...prev, reviewRemark: value }))
+  }, [])
+  const setReviewImages = React.useCallback((value) => {
+    setSubtaskForm(prev => ({ ...prev, reviewImages: value }))
+  }, [])
+  const setReviewAttaches = React.useCallback((value) => {
+    setSubtaskForm(prev => ({ ...prev, reviewAttaches: value }))
+  }, [])
 
   const [fields, setFields] = React.useState()
 
+  const $_getSubTaskScopeText = React.useCallback((scope) => {
+    if (scope === 'taker') {
+      return t('依執行者')
+    }
+    if (scope === 'system_subclass') {
+      return t('依子領域')
+    }
+    if (scope === 'all') {
+      return t('全部待辦')
+    }
+    return t('無')
+  }, [t])
+
   const [loading, setLoading] = React.useState(true)
+  const [taskNotFoundPopupActive, setTaskNotFoundPopupActive] = React.useState(false)
 
   const [dialogVisible, setDialogVisible] = React.useState(false)
   const [isSnackBarVisible, setIsSnackBarVisible] = React.useState(false)
@@ -130,92 +166,103 @@ const TaskShow = ({ navigation, route }) => {
     React.useState(false)
 
   const [isBottomSheetActive, setIsBottomSheetActive] = React.useState(false)
+  const lastHideTaskShowEditRef = React.useRef(null)
   const [snackBarText, setSnackBarText] = React.useState(
     t('你無權限標記他人的待辦事項')
   )
-  const bottomSheetItems = React.useMemo(() => [
-    {
-      to: {
-        name: 'TaskUpdate',
-        params: {
-          id: id
-        }
-      },
-      icon: 'ws-outline-edit-pencil',
-      label: t('編輯')
-    },
-    {
-      icon: 'ws-outline-delete',
-      color: $color.danger,
-      label: t('刪除'),
-      labelColor: $color.danger,
-      onPress: () => {
-        setDialogVisible(true);
-      }
+  const canDeleteTask = React.useMemo(() => (
+    scopePermission(
+      ['task-delete-creator', 'task-delete-taker', 'task-delete'],
+      currentUserScope
+    )
+  ), [currentUserScope])
+  const canEditTask = React.useMemo(() => (
+    scopePermission(
+      ['task-update-creator', 'task-update-taker', 'task-update'],
+      currentUserScope
+    )
+  ), [currentUserScope])
+  const bottomSheetItems = React.useMemo(() => {
+    const _items: any[] = []
+    if (canEditTask) {
+      _items.push({
+        to: {
+          name: 'TaskUpdate',
+          params: {
+            id: id
+          }
+        },
+        icon: 'ws-outline-edit-pencil',
+        label: t('編輯')
+      })
     }
-  ], [id, route])
+    if (canDeleteTask) {
+      _items.push({
+        icon: 'ws-outline-delete',
+        color: $color.danger,
+        label: t('刪除'),
+        labelColor: $color.danger,
+        onPress: () => {
+          setDialogVisible(true);
+        }
+      })
+    }
+    return _items
+  }, [id, t, canDeleteTask, canEditTask])
 
   // Storage
   const $_setStorage = async () => {
+    const _subtasks = await S_SubTask.indexAll({ params: { task_id: id } })
     const _formatted = S_Task.transformTaskLinksToRelatedModules(task)
-    const _task = JSON.stringify(_formatted)
+    const _actId = _formatted?.act_id || _formatted?.act_version?.act?.id
+    let _actVersion = _formatted?.act_version
+    if (
+      _actId &&
+      !Array.isArray(_formatted?.act_version?.act?.system_subclasses) &&
+      !Array.isArray(_formatted?.act_version?.system_subclasses)
+    ) {
+      try {
+        const _act = await S_Act.show({ modelId: _actId })
+        if (_act?.id) {
+          _actVersion = {
+            ..._formatted?.act_version,
+            act: {
+              ..._formatted?.act_version?.act,
+              ..._act
+            },
+            system_subclasses: Array.isArray(_act?.system_subclasses)
+              ? _act.system_subclasses
+              : _formatted?.act_version?.system_subclasses
+          }
+        }
+      } catch (error) {
+        console.log(error, 'TaskShow $_setStorage act subclasses fallback')
+      }
+    }
+    const _taskData = {
+      ..._formatted,
+      act_version: _actVersion,
+      sub_tasks: Array.isArray(_subtasks?.data) ? _subtasks.data : []
+    }
+    const _task = JSON.stringify(_taskData)
     await AsyncStorage.setItem('TaskUpdate', _task)
   }
 
-  // Option
-  const $_setNavigationOption = () => {
-    navigation.setOptions({
-      // https://gitlab.com/ll_esh/ll_esh_lobby/ll_esh_lobby_app_issue/-/issues/1717
-      headerRight: (task?.done_at && task?.checked_at) ? undefined : () => {
-        return (
-          <>
-            <WsIconBtn
-              testID={'ws-outline-edit-pencil'}
-              name="ws-outline-edit-pencil"
-              size={24}
-              color={$color.white}
-              style={{
-                marginRight: 4
-              }}
-              onPress={() => {
-                $_setStorage()
-                setIsBottomSheetActive(true)
-              }}
-            />
-          </>
-        )
-      },
-      headerLeft: () => {
-        return (
-          <WsIconBtn
-            testID="backButton"
-            name="md-chevron-left"
-            color="white"
-            size={32}
-            style={{
-              marginRight: 4
-            }}
-            onPress={() => {
-              navigation.goBack()
-              if (refreshKey) {
-                setTimeout(() => {
-                  store.dispatch(setRefreshCounter(currentRefreshCounter + 1))
-                }, 300) // 延遲 300 毫秒
-              }
-            }}
-          />
-        )
-      }
-    })
-  }
   // Services
   const $_fetchTask = React.useCallback(async () => {
     try {
       const res = await S_Task.show({ modelId: id });
+      if (!res || !res.id) {
+        setTaskNotFoundPopupActive(true)
+        setLoading(false)
+        return
+      }
       setTask(res);
       setLoading(false);
     } catch (error) {
       console.error(error);
+      setTaskNotFoundPopupActive(true)
+      setLoading(false)
     }
   }, [id]);
 
@@ -290,21 +337,6 @@ const TaskShow = ({ navigation, route }) => {
       console.error(error)
     }
   }
-
-  // 已審核任務，負責人可取消審核
-  // const $_UnCheckTask = async () => {
-  //   console.log(id, 'id--');
-  //   try {
-  //     const res = await S_Task.uncheckTask(id)
-  //     Alert.alert('取消審核成功')
-  //     navigation.push('TaskIndex', {
-  //       _tabIndex: 2
-  //     })
-  //   } catch (error) {
-  //     Alert.alert('取消審核發生異常')
-  //     console.error(error)
-  //   }
-  // }
 
   // Function
   const $_userFormat = (user, date) => {
@@ -382,6 +414,18 @@ const TaskShow = ({ navigation, route }) => {
   }
 
   const $_setFields = subtask => {
+    const _isSubtaskTaker = Boolean(
+      subtask?.taker?.id &&
+      currentUser?.id === subtask.taker.id
+    )
+    const _isTaskTaker = Boolean(
+      task?.taker?.id &&
+      currentUser?.id === task.taker.id
+    )
+    const _canEditBySubtaskTaker = _isSubtaskTaker && !task?.checked_at
+    const _canEditByTaskTaker = _isTaskTaker && !task?.done_at && !task?.checked_at
+    const _canEditReply = _canEditBySubtaskTaker || _canEditByTaskTaker
+
     setFields({
       expired_at: {
         type: 'date',
@@ -419,6 +463,18 @@ const TaskShow = ({ navigation, route }) => {
         },
         labelWidth: 100
       },
+      system_subclasses: {
+        type: 'modelsSystemClass',
+        placeholder: t('選擇'),
+        disabled: true,
+        label: t('領域'),
+        style: {
+          flexDirection: 'row',
+          alignItems: 'center',
+          marginVertical: 4
+        },
+        labelWidth: 100
+      },
       remark: {
         label: t('備註'),
         style: {
@@ -448,11 +504,13 @@ const TaskShow = ({ navigation, route }) => {
         label: `${t('執行結果')}`,
         emptyText: t('尚無回覆'),
         labelBtnText:
-          ((subtask && currentUser && subtask.taker && currentUser.id == subtask.taker.id) || (currentUser.id === task.taker.id) && (!task.done_at))
+          // 待辦執行者：審核前可編輯（checked_at 為 null）
+          // 任務負責人：任務未完成且未審核可編輯
+          _canEditReply
             ? t('編輯')
             : null,
         labelBtnOnPress:
-          (subtask && currentUser && subtask.taker && (currentUser.id == subtask.taker.id) || (currentUser.id === task.taker.id) && (!task.done_at))
+          _canEditReply
             ? () => {
               setReply(subtask.reply)
               setStateModalForReplySubtask(true)
@@ -464,7 +522,7 @@ const TaskShow = ({ navigation, route }) => {
         labelRemarkText:
           subtask.reply_updated_at &&
           t('編輯時間') +
-          moment(subtask.reply_updated_at).format('YYYY-MM-DD HH:mm'),
+          moment(subtask.reply_updated_at).format('YYYY-MM-DD HH:mm:ss'),
         style: {
           marginVertical: 4
         },
@@ -509,9 +567,8 @@ const TaskShow = ({ navigation, route }) => {
         label: `${t('審核結果')}`,
         emptyText: t('尚無回覆'),
         labelBtnText:
-          // 250609-issue
-          //  ((subtask && currentUser && subtask.taker && currentUser.id == subtask.taker.id) || (currentUser.id === task.taker.id) && (!task.done_at && !task.checked_at))
-          ((currentUser.id === task.taker.id) && (!task.done_at && !task.checked_at) && (scopePermission('task-check-taker', currentUserScope)))
+          // 260316-任務狀態進行中或審核中,且待辦已有執行結果,任務負責人都可以回覆待辦審核結果
+          ((currentUser.id === task.taker.id) && (subtask.reply && !task.checked_at) && (scopePermission('task-check-taker', currentUserScope)))
             ? t('編輯')
             : null,
         labelBtnOnPress:
@@ -526,7 +583,7 @@ const TaskShow = ({ navigation, route }) => {
         labelRemarkText:
           subtask.review_updated_at ?
             `${t('編輯時間')} ` +
-            `${moment(subtask.review_updated_at).format('YYYY-MM-DD HH:mm')} ` : null,
+            `${moment(subtask.review_updated_at).format('YYYY-MM-DD HH:mm:ss')} ` : null,
         labelRemarkTextUser:
           subtask.review_update_user &&
           <WsInfoUser
@@ -581,9 +638,15 @@ const TaskShow = ({ navigation, route }) => {
 
   const $_setProgress = (task) => {
     if (!task) {
-      return
+      return 0
     }
-    return Math.floor((task.sub_tasks_done_count / task.sub_tasks_count * 100));
+    const _subTasks = Array.isArray(task?.sub_tasks) ? task.sub_tasks : []
+    const _total = _subTasks.length
+    if (_total === 0) {
+      return 0
+    }
+    const _done = $_isDone(_subTasks)
+    return Math.floor((_done / _total) * 100)
   }
 
   // Local Storage
@@ -625,8 +688,6 @@ const TaskShow = ({ navigation, route }) => {
     if (popupContent &&
       popupContent?.redirectFactory &&
       (popupContent?.redirectFactory?.id !== factoryId)) {
-      console.log('AAAAA');
-      console.log(popupContent, 'popupContent--');
       if (popupContent?.redirectFactory?.name?.includes('集團')) {
         // 250717-issue-currentUser內才有child_factories 跳轉ViewsFactoryDashboardShow後才會正常選項
         const matchedFactory = currentUser.factories.find(factory => factory?.id === popupContent?.redirectFactory?.id);
@@ -684,22 +745,37 @@ const TaskShow = ({ navigation, route }) => {
 
   React.useEffect(() => {
     if (currentSubtask) {
-      setReply(currentSubtask.reply)
-      setReplyImages(currentSubtask.file_reply_images)
-      setReplyAttaches(currentSubtask.file_reply_attaches)
-      setReviewRemark(currentSubtask.review_remark)
-      setReviewImages(currentSubtask.file_review_images)
-      setReviewAttaches(currentSubtask.file_review_attaches)
+      setSubtaskForm({
+        reply: currentSubtask.reply,
+        replyImages: currentSubtask.file_reply_images,
+        replyAttaches: currentSubtask.file_reply_attaches,
+        reviewRemark: currentSubtask.review_remark,
+        reviewImages: currentSubtask.file_review_images,
+        reviewAttaches: currentSubtask.file_review_attaches
+      })
     }
   }, [currentSubtask])
 
   React.useEffect(() => {
     if (task) {
-      $_setNavigationOption()
+      const hideTaskShowEdit = !!(task?.done_at && task?.checked_at)
+      if (lastHideTaskShowEditRef.current !== hideTaskShowEdit) {
+        navigation.setParams({
+          hideTaskShowEdit
+        })
+        lastHideTaskShowEditRef.current = hideTaskShowEdit
+      }
       $_setStorage()
-      setLoading(false)
     }
-  }, [task])
+  }, [task, navigation])
+
+  React.useEffect(() => {
+    if (!taskHeaderActionAt) {
+      return
+    }
+    $_setStorage()
+    setIsBottomSheetActive(true)
+  }, [taskHeaderActionAt])
 
   return (
     <>
@@ -732,10 +808,10 @@ const TaskShow = ({ navigation, route }) => {
         <ScrollView
           scrollIndicatorInsets={{ right: 1 }}
         >
-          {!loading ? (
+          {!loading && task ? (
             <>
               <LlTaskHeaderCard001
-                title={task.name}
+                title={task?.name}
                 task={task}
               />
               <WsPaddingContainer
@@ -754,9 +830,8 @@ const TaskShow = ({ navigation, route }) => {
                       alignItems: 'center'
                     }}
                     label={t('期限')}
-                    icon="ws-outline-calendar-duedate"
                     color={$color.black5l}
-                    value={moment(task.expired_at).format('YYYY-MM-DD')}
+                    value={moment(task?.expired_at).format('YYYY-MM-DD')}
                   />
                 </View>
                 {task && task.taker && (
@@ -781,6 +856,7 @@ const TaskShow = ({ navigation, route }) => {
                     />
                   </View>
                 )}
+
                 <WsFlex
                   style={{
                     marginTop: 4,
@@ -828,6 +904,22 @@ const TaskShow = ({ navigation, route }) => {
                   />
                 </View>
 
+                <View
+                  style={{
+                    marginTop: 8
+                  }}
+                >
+                  <WsInfo
+                    labelWidth={240}
+                    style={{
+                      flexDirection: 'row',
+                      alignItems: 'center'
+                    }}
+                    label={t('待辦執行者的待辦閱覽權限')}
+                    color={$color.black5l}
+                    value={$_getSubTaskScopeText(task?.sub_task_scope)}
+                  />
+                </View>
 
                 <WsFlex
                   style={{
@@ -886,7 +978,8 @@ const TaskShow = ({ navigation, route }) => {
                                     <>
                                       <View
                                         style={{
-                                          marginTop: 8
+                                          marginTop: 8,
+                                          // borderWidth:1
                                         }}
                                       >
                                         <WsInfo
@@ -897,7 +990,7 @@ const TaskShow = ({ navigation, route }) => {
                                             flexWrap: 'wrap',
                                           }}
                                           onPress={() => {
-                                            // console.log(item, 'item');
+                                            console.log(item, 'item');
                                             setPopupContentRelatedModule(item)
                                             setPopupActive002(true)
                                           }}
@@ -911,7 +1004,7 @@ const TaskShow = ({ navigation, route }) => {
                                                 // borderWidth: 1,
                                                 backgroundColor: $color.primary11l,
                                                 paddingHorizontal: 16,
-                                                paddingVertical:8,
+                                                paddingVertical: 8,
                                                 borderRadius: 10,
                                               }}
                                             >
@@ -1102,10 +1195,10 @@ const TaskShow = ({ navigation, route }) => {
                 </>
               )}
 
-              {task.alert && (
+              {(task.alert || task.apiAlert) && (
                 <>
                   <LlRelatedAlertCard001
-                    alert={task?.alert}
+                    alert={task?.alert || task?.apiAlert}
                   ></LlRelatedAlertCard001>
                 </>
               )}
@@ -1560,10 +1653,8 @@ const TaskShow = ({ navigation, route }) => {
                               flexDirection: 'row',
                             }}
                             onPress={async () => {
-                              console.log('22222QAQ');
                               setStateModalSubtask(false)
                               let item = popupContentRelatedModule
-                              // console.log(item, '--item');
                               if (!item.from_module) {
                                 openURL(item?.url)
                                 return
@@ -1628,7 +1719,7 @@ const TaskShow = ({ navigation, route }) => {
                 </WsModal>
               )}
             </>
-          ) : (
+          ) : loading ? (
             <SafeAreaView>
               <WsLoading
                 style={{
@@ -1636,7 +1727,7 @@ const TaskShow = ({ navigation, route }) => {
                 }}
               />
             </SafeAreaView>
-          )}
+          ) : null}
         </ScrollView>
 
         <View
@@ -1651,7 +1742,7 @@ const TaskShow = ({ navigation, route }) => {
             task.taker &&
             (task.taker.id === currentUser.id) &&
             !task.checked_at &&
-            $_setProgress(task) == '100' &&
+            $_setProgress(task) === 100 &&
             currentUserScope.includes('task-check-taker') && (
               <View
                 style={{
@@ -1686,7 +1777,7 @@ const TaskShow = ({ navigation, route }) => {
           task.taker &&
           (task.taker.id === currentUser.id) &&
           !task.checked_at &&
-          $_setProgress(task) == '100' &&
+          $_setProgress(task) === 100 &&
           currentUserScope.includes('task-check-taker') && (
             <View
               style={{
@@ -1799,7 +1890,6 @@ const TaskShow = ({ navigation, route }) => {
         <View
           style={{
             width: width * 0.9,
-            // height: height * 0.3,
             backgroundColor: $color.white,
             borderRadius: 10,
             padding: 16,
@@ -1823,10 +1913,8 @@ const TaskShow = ({ navigation, route }) => {
                   flexDirection: 'row',
                 }}
                 onPress={async () => {
-                  console.log('22222');
                   setStateModalSubtask(false)
                   let item = popupContentRelatedModule
-                  console.log(item, '--item');
                   if (!item.from_module && item?.url) {
                     openURL(item?.url)
                     return
@@ -1869,7 +1957,6 @@ const TaskShow = ({ navigation, route }) => {
               />
             </View>
           )}
-
           <View
             style={{
               marginTop: 8
@@ -1888,6 +1975,46 @@ const TaskShow = ({ navigation, route }) => {
               }}
             />
           </View>
+        </View>
+      </WsPopup>
+
+      <WsPopup
+        active={taskNotFoundPopupActive}
+        onClose={() => {
+          setTaskNotFoundPopupActive(false)
+          navigation.goBack()
+        }}
+      >
+        <View
+          style={{
+            width: width * 0.9,
+            backgroundColor: $color.white,
+            borderRadius: 10,
+            padding: 16,
+          }}
+        >
+          <WsText size={18} color={$color.black}>
+            {t('這個頁面已經不存在囉！這筆資料可能已被人刪除。')}
+          </WsText>
+          <WsFlex
+            justifyContent="flex-end"
+            style={{
+              marginTop: 16
+            }}
+          >
+            <WsGradientButton
+              testID={t('我知道了')}
+              style={{
+                width: 110,
+              }}
+              onPress={() => {
+                setTaskNotFoundPopupActive(false)
+                navigation.goBack()
+              }}
+            >
+              {t('我知道了')}
+            </WsGradientButton>
+          </WsFlex>
         </View>
       </WsPopup>
     </>
