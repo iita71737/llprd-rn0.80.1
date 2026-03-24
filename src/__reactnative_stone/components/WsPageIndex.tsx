@@ -2,7 +2,8 @@ import React, { useCallback, useMemo, useRef } from 'react'
 import {
   View,
   FlatList,
-  Dimensions
+  Dimensions,
+  Platform
 } from 'react-native'
 import {
   WsInfiniteScroll,
@@ -23,11 +24,6 @@ import { useSelector } from 'react-redux'
 import { useTranslation } from 'react-i18next'
 import S_SystemClass from '@/__reactnative_stone/services/api/v1/system_class'
 import { isEqual } from 'lodash'
-import store from '@/store'
-import {
-  setIdleCounter
-} from '@/store/data'
-import { Portal, PaperProvider } from 'react-native-paper';
 
 interface WsPageIndexProps {
   modelName: string;
@@ -43,8 +39,7 @@ interface WsPageIndexProps {
   ListHeaderComponentVisible: boolean;
   filterVisible: boolean;
   mode: string;
-  data: any[];
-  // onScroll: ($event: any) => void;
+  data?: any[];
   ListFooterComponent: any;
   onRefresh: ($event: any) => void;
   searchLabel: string;
@@ -52,11 +47,9 @@ interface WsPageIndexProps {
 
 const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
   const { t } = useTranslation()
-  const { width, height } = Dimensions.get('window')
 
   // Redux
   const systemClasses = useSelector(state => state.data.systemClasses)
-  const currentIdleCounter = useSelector(state => state.data.idleCounter)
 
   // Props
   const {
@@ -74,7 +67,7 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
     renderItem,
     filterVisible = true,
     mode = 'infiniteScroll',
-    data,
+    data = [],
     emptyTitle = t('目前尚無資料'),
     emptyText = '',
     ListHeaderComponent,
@@ -83,7 +76,8 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
     searchLabel,
     ListFooterComponent,
     scrollToTargetIndex,
-    onRefresh
+    onRefresh,
+    TARGET_INDEX_HIDE
   } = props
 
   // States
@@ -101,13 +95,12 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
       },
       system_subclasses: S_SystemClass.getAllSubSystemClassesId(systemClasses),
       ...defaultFilterValue,
-      ...filtersValue
+      ...filtersValue,
     }
-  ), [defaultFilterValue]);
+  ), [defaultFilterValue, systemClasses]);
 
   // FUNC
   const $_onFilterSubmit = ($event: any) => {
-    // console.log($event,'$event--');
     setLoading(true)
     setModalVisible(false)
     setFiltersValue($event)
@@ -130,7 +123,7 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
 
   // FUNC
   const filteredSystemClasses = useMemo(() => {
-    if (data) {
+    if (data && data.length > 0) {
       return data.filter((item: any) =>
         item.system_subclasses.some((subclass: any) => filtersValue.system_subclasses.includes(subclass.id))
       );
@@ -140,6 +133,7 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
       );
     }
   }, [data, filtersValue, systemClasses]);
+
 
   const $_filterSubSystemClasses = (subclass: any) => {
     if (subclass) {
@@ -156,28 +150,45 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
     _setParams({ ...params });
   }, [params])
 
+  // WsIconBtn延遲顯示
+  const delayMs = 1200; // 想延遲的毫秒數
+  const [showFilterBtn, setShowFilterBtn] = React.useState(false);
+  React.useEffect(() => {
+    let t: ReturnType<typeof setTimeout> | null = null;
+
+    if (filterVisible) {
+      t = setTimeout(() => setShowFilterBtn(true), delayMs);
+    } else {
+      setShowFilterBtn(false); // 立刻隱藏
+    }
+
+    return () => {
+      if (t) clearTimeout(t);  // 清理避免競態
+    };
+  }, [filterVisible, delayMs]);
+
   return (
     <>
-      {filterVisible && (
-        <WsIconBtn
-          testID={'WsFilter002'}
-          name="bih-filter"
-          underlayColor={$color.primary}
-          underlayColorPressIn={$color.primary2d}
-          color={$color.white}
-          size={24}
-          style={{
-            zIndex: 999,
-            position: 'absolute',
-            bottom: 16,
-            right: 16,
-            // borderWidth:2
-          }}
-          onPress={() => {
-            setModalVisible(true)
-          }}
-        />
-      )}
+      {showFilterBtn &&
+        mode !== 'pagination' && (
+          <WsIconBtn
+            testID={'WsFilter002'}
+            name="bih-filter"
+            underlayColor={$color.primary}
+            underlayColorPressIn={$color.primary2d}
+            color={$color.white}
+            size={24}
+            style={{
+              zIndex: 999,
+              position: 'absolute',
+              bottom: Platform.select({ ios: 24, android: 50 }),
+              right: 24,
+            }}
+            onPress={() => {
+              setModalVisible(true)
+            }}
+          />
+        )}
       <WsFilter002
         visible={modalVisible}
         setModalVisible={setModalVisible}
@@ -204,6 +215,7 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
           emptyText={isEqual(filtersValue, defaultFilterValue) ? t(emptyText) : t('請重新設定您的篩選條件')}
           ListFooterComponent={ListFooterComponent}
           ListHeaderComponent={ListHeaderComponent}
+          TARGET_INDEX_HIDE={TARGET_INDEX_HIDE}
           renderItem={({ item, index, items, isLastItem }: { item: any, index: number, items: any, isLastItem: any }) => {
             return (
               renderItem({
@@ -284,7 +296,7 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
           modelName={modelName}
           serviceIndexKey={serviceIndexKey}
           params={_params}
-          searchLabel={t('搜尋')}
+          searchLabel={searchLabel}
           filterFields={filterFields}
           searchVisible={searchVisible}
           emptyTitle={t('目前尚無資料')}
@@ -300,6 +312,7 @@ const WsPageIndex: React.FC<WsPageIndexProps> = (props) => {
           }}
           ListFooterComponent={ListFooterComponent}
           ListHeaderComponent={ListHeaderComponent}
+          TARGET_INDEX_HIDE={TARGET_INDEX_HIDE}
         ></WsInfiniteScrollPagination>
       )}
     </>

@@ -3,7 +3,7 @@ import {
   StatusBar,
   Text,
   Alert,
-  SafeAreaView,
+  // SafeAreaView,
   View,
   Modal,
   Platform,
@@ -27,7 +27,6 @@ import { NavigationContainer, DefaultTheme, DarkTheme } from '@react-navigation/
 import { createStackNavigator } from '@react-navigation/stack'
 import $color from '@/__reactnative_stone/global/color'
 import $theme from '@/__reactnative_stone/global/theme'
-import { SafeAreaProvider } from 'react-native-safe-area-context'
 import $config from '@/__config'
 import { useTranslation } from 'react-i18next'
 import S_API_Auth from '@/__reactnative_stone/services/api/v1/auth'
@@ -54,7 +53,10 @@ import {
   setInitUrlFromQRcode,
   setConstantData,
   setCurrentLocales,
-  setCurrentLatLng
+  setCurrentLatLng,
+  setCurrentAreas,
+  setSubAreas,
+  setMeetingTemplateTypes
 } from '@/store/data'
 import AsyncStorage from '@react-native-community/async-storage'
 import S_Init from '@/__reactnative_stone/services/app/Init'
@@ -88,6 +90,12 @@ import { check, request, PERMISSIONS, RESULTS, openSettings } from 'react-native
 import AndroidOpenSettings from 'react-native-android-open-settings'
 import { getLocation, getGeocode } from '@/__reactnative_stone/global/location'
 import { getDistance } from 'geolib';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context'
+import S_factoryHelper from '@/helpers/factory'
+import { CopilotProvider } from 'react-native-copilot';
+import S_Area from '@/services/api/v1/area'
+import S_AreaSection from '@/services/api/v1/area_section'
+import S_MeetingTemplateType from '@/services/api/v1/meeting_template_type'
 
 const RoutesMain = ({ navigation }) => {
   const { t, i18n } = useTranslation()
@@ -147,6 +155,11 @@ const RoutesMain = ({ navigation }) => {
   }
 
   const $_currentFactorySet = () => {
+    // is_administrator
+    if (currentUser?.is_administrator === 1) {
+      $_checkoutFactory(currentUser?.factories[0])
+      return
+    }
     // Sorted
     const s_user_factory_roles = currentUser.user_factory_roles.sort((a, b) => {
       if (a.factory.id < b.factory.id) {
@@ -187,12 +200,14 @@ const RoutesMain = ({ navigation }) => {
         // 如果廠在第一層級
         if (unit.id == initFactory.id) {
           store.dispatch(setCurrentFactory(unit))
+          $_checkoutFactory(unit)
         }
         // 如果廠在第二層級
         else if (unit.child_factories && unit.child_factories.length > 0) {
           unit.child_factories.forEach(_unit => {
             if (_unit.id === initFactory.id) {
               store.dispatch(setCurrentFactory(_unit))
+              $_checkoutFactory(_unit)
             }
           })
         }
@@ -200,13 +215,23 @@ const RoutesMain = ({ navigation }) => {
     } else if (initOrganization && currentUser) {
       store.dispatch(setCurrentViewMode('organization'))
       store.dispatch(setCurrentOrganization(initOrganization))
-      if (initOrganization?.child_factories?.length > 0) {
-        const _factory = initOrganization.child_factories[0]
-        store.dispatch(setCurrentFactory(_factory))
+      store.dispatch(setCurrentFactory(initOrganization))
+      // 251105-fix-issue
+      // if (initOrganization?.child_factories?.length > 0) {
+      //   const _factory = initOrganization.child_factories[0]
+      //   store.dispatch(setCurrentFactory(_factory))
+      // }
+    }
+    else if (currentUser && currentUser?.current_factory && currentUser?.current_factory?.id) {
+      // 確認使用者上次登入的單位現在是否有權限-250731-issue
+      const hasMatch2 = _allScopesUnit.some(unit => unit.factory?.id === currentUser?.current_factory?.id) //250731-issue
+      if (hasMatch2) {
+        $_checkoutFactory(currentUser?.current_factory)
+      } else {
+        $_checkoutFactory(_allScopesUnit[0]?.factory)
       }
-    } else if (currentUser && currentUser?.current_factory && currentUser?.current_factory?.id) {
-      $_checkoutFactory(currentUser.current_factory)
-    } else {
+    }
+    else {
       const hasCommonFactory = currentUser.factories.find(factory => s_user_factory_scopes.some(scope => factory.id == scope.factory.id && scope.scopes.includes('app-apply')));
       if (hasCommonFactory) {
         store.dispatch(setCurrentFactory(hasCommonFactory))
@@ -214,7 +239,8 @@ const RoutesMain = ({ navigation }) => {
         const filteredFactories = currentUser.factories.filter(_unit => {
           return _allScopesUnit.some(targetFactory => targetFactory.factory.id === _unit.id);
         });
-        const found = filteredFactories.find(item => item.name.includes('廠'));
+        // const found = filteredFactories.find(item => item.name.includes('廠'));
+        const found = filteredFactories.find(({ name }) => /[廠場]/.test(name));
         if (found) {
           store.dispatch(setCurrentFactory(found))
         }
@@ -243,24 +269,37 @@ const RoutesMain = ({ navigation }) => {
       permission = PERMISSIONS.ANDROID.ACCESS_FINE_LOCATION;
     }
     const result = await check(permission);
-    console.log('權限檢查結果:', result);
-    if (result === RESULTS.GRANTED) {
-      return true;
-    }
+    if (result === RESULTS.GRANTED) return true;
+
     if (result === RESULTS.DENIED || result === RESULTS.LIMITED) {
       const requestResult = await request(permission);
-      console.log('權限請求結果:', requestResult);
       return requestResult === RESULTS.GRANTED;
     }
+
     if (result === RESULTS.BLOCKED) {
-      if (Platform.OS === 'android') {
-        AndroidOpenSettings.locationSourceSettings(); // ✅ 跳轉至定位(GPS)頁面
+      if (!hasPromptedOpenSettings) {
+        setHasPromptedOpenSettings(true)
+        Alert.alert(
+          t('需要定位權限'),
+          t('請選擇「位置」\n> 選擇「使用App期間」。'),
+          [
+            { text: t('取消'), style: 'cancel' },
+            {
+              text: t('前往設定'),
+              onPress: () => {
+                Platform.OS === 'android'
+                  ? AndroidOpenSettings.locationSourceSettings()
+                  : openSettings()
+              }
+            }
+          ]
+        );
       }
       return false;
     }
-    // unavailable 或其他情況
     return false;
-  };
+  }
+
   const $_getLocation = async () => {
     const granted = await $_requestLocationPermission();
     if (!granted) {
@@ -311,7 +350,8 @@ const RoutesMain = ({ navigation }) => {
     try {
       const _params = {
         order_by: 'sequence',
-        order_way: 'asc'
+        order_way: 'asc',
+        area: currentFactory?.area?.id ?? undefined
       }
       const systemClasses = await S_SystemClass.index({
         params: _params
@@ -429,10 +469,8 @@ const RoutesMain = ({ navigation }) => {
   const $_actTypeSet = async () => {
     let _params = {
       order_by: 'sequence',
-      order_way: 'asc'
-    }
-    if (currentFactory && currentFactory.id) {
-      _params.factory = currentFactory.id
+      order_way: 'asc',
+      area: currentFactory?.area?.id ? currentFactory?.area?.id : undefined
     }
     try {
       const actTypes = await S_ActType.index({ params: _params })
@@ -443,9 +481,8 @@ const RoutesMain = ({ navigation }) => {
   }
   // INIT ACT_STATUS
   const $_actStatus = async () => {
-    let _params = {}
-    if (currentFactory && currentFactory.id) {
-      _params.factory = currentFactory.id
+    let _params = {
+      area: currentFactory?.area?.id ? currentFactory?.area?.id : undefined
     }
     try {
       const actStatus = await S_ActStatus.index({ params: _params })
@@ -536,6 +573,41 @@ const RoutesMain = ({ navigation }) => {
       console.log(error, '$_fetchConstantData')
     }
   }
+  // INIT area
+  const $_areaSet = async () => {
+    try {
+      const res = await S_Area.index({})
+      if (res) {
+        store.dispatch(setCurrentAreas(res.data))
+      }
+    } catch (error) {
+      console.log(error, '$_areaSet')
+    }
+  }
+  // INIT sub area
+  const $_subAreaSet = async () => {
+    try {
+      const _params = {
+        areaId: currentFactory?.area?.id
+      }
+      const res = await S_AreaSection.index({
+        params: _params
+      })
+      if (res) {
+        store.dispatch(setSubAreas(res.data))
+      }
+    } catch (error) {
+      console.log(error, '$_subAreaSet')
+    }
+  }
+  const $_meetingTemplateTypeSet = async () => {
+    try {
+      const res = await S_MeetingTemplateType.index({})
+      store.dispatch(setMeetingTemplateTypes(res.data))
+    } catch (error) {
+      console.log(error, '$_meetingTemplateTypeSet')
+    }
+  }
 
   // APP BADGE
   const $_UnReadAllNotification = async () => {
@@ -579,11 +651,14 @@ const RoutesMain = ({ navigation }) => {
       $_systemClassSet()
 
       const timer = setTimeout(() => {
-        $_systemClassSet()
-        $_contractorTypeSet()
-        $_effectSet()
+        $_areaSet()
+        $_subAreaSet()
         $_actTypeSet()
         $_actStatus()
+        $_meetingTemplateTypeSet()
+
+        $_contractorTypeSet()
+        $_effectSet()
         $_licenseTypes()
         $_eventTypes()
         $_factoryTags()
@@ -594,7 +669,7 @@ const RoutesMain = ({ navigation }) => {
       }, 0)
       return () => clearTimeout(timer);
     }
-  }, [currentFactory?.id, currentUser?.id])
+  }, [currentUser?.id, currentFactory?.id])
 
 
   return (
@@ -645,12 +720,12 @@ const RoutesMain = ({ navigation }) => {
           )}
         </Modal>
       ) : (
-        <SafeAreaProvider>
-          <StatusBar
-            barStyle="dark-content"
-            backgroundColor="white"
-            translucent={false}
-          />
+        <View
+          style={{
+            flex: 1,
+            backgroundColor: $color.primary
+          }}
+        >
           <NavigationContainer
             theme={scheme === 'light' ? MyThemes.light : MyThemes.dark}
             linking={{
@@ -727,28 +802,7 @@ const RoutesMain = ({ navigation }) => {
               )}
             </Stack.Navigator>
           </NavigationContainer>
-          {$config.app.env.showVersion && (
-            <View
-              style={{
-                zIndex: 99,
-                position: 'absolute',
-                bottom: 10,
-                left: 16,
-                backgroundColor: $color.primary11l,
-                paddingLeft: 8,
-                flex: 0
-              }}>
-              <Text
-                style={{
-                  fontWeight: '600',
-                  textAlign: 'center',
-                  includeFontPadding: false
-                }}>
-                {axios.defaults?.baseURL}
-              </Text>
-            </View>
-          )}
-        </SafeAreaProvider>
+        </View>
       )}
     </>
   )

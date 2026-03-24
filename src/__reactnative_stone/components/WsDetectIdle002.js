@@ -1,7 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import {
   View,
-  Text,
   TouchableOpacity,
   Linking,
   Platform,
@@ -51,7 +50,7 @@ import { useNavigation } from '@react-navigation/native'
 import S_Notification from '@/services/api/v1/notification'
 import PushNotificationIOS from '@react-native-community/push-notification-ios';
 import RNPushNotification from 'react-native-push-notification';
-import UserInactivity from "react-native-user-inactivity";
+import { Portal, Modal as PaperModal } from 'react-native-paper';
 
 const WsDetectIdle002 = (props) => {
   const { t, i18n } = useTranslation()
@@ -78,10 +77,24 @@ const WsDetectIdle002 = (props) => {
 
   // REDUX
   const currentIdleCounter = useSelector(state => state.data.idleCounter)
+  const currentViewMode = useSelector(state => state.data.currentViewMode)
+
+  const navigateToHome = useCallback(() => {
+    const target = currentViewMode === 'organization' ? 'RoutesOrganization' : 'RoutesFactory'
+    if (navigation?.reset) {
+      navigation.reset({
+        index: 0,
+        routes: [{ name: target }]
+      })
+      return
+    }
+    navigation.navigate(target)
+  }, [currentViewMode, navigation])
 
   // 閒置倒數器相關
   const initCount = 300 //初始秒數
   // const initCount = 5  // test issue
+
   const [countdownEnded, setCountdownEnded] = useState(false);
   const [countdown, setCountdown] = useState();
   const countdownInterval = useRef(null); // 閒置後計數器
@@ -284,12 +297,14 @@ const WsDetectIdle002 = (props) => {
           clearInterval(countdownInterval.current);
           countdownInterval.current = null;
           if (!countdownEnded && !alreadyLockedRef.current) {
+            navigateToHome()
             alreadyLockedRef.current = true;
             setCountdownEnded(true);
             setIdleAlertVisible(false);
-            setTimeout(() => {
-              setRequestLoginVisible(true);
-            }, 300);
+            // setTimeout(() => {
+            //   setRequestLoginVisible(true);
+            // }, 300);
+            setRequestLoginVisible(true);
             console.log("Session Locked");
           }
           return 0;
@@ -344,12 +359,14 @@ const WsDetectIdle002 = (props) => {
           const updated = Math.max(prev - diffInSeconds, 0);
           // 如果倒數完了，跳轉至鎖定畫面
           if (updated === 0 && !countdownEnded && !alreadyLockedRef.current) {
+            navigateToHome()
             alreadyLockedRef.current = true;
             setCountdownEnded(true);
             setIdleAlertVisible(false);
-            setTimeout(() => {
-              setRequestLoginVisible(true);
-            }, 500);
+            // setTimeout(() => {
+            //   setRequestLoginVisible(true);
+            // }, 500);
+            setRequestLoginVisible(true);
           }
           return updated;
         });
@@ -373,216 +390,155 @@ const WsDetectIdle002 = (props) => {
 
   return (
     <>
-      <WsPopup
-        key={`popup1`}
-        active={idleAlertVisible}
-        onClose={() => {
-        }}>
-        <View
-          style={{
+      <Portal>
+        <PaperModal
+          visible={idleAlertVisible}
+          onDismiss={() => { }}
+          dismissable={false} // 原本 onClose 是空的，避免點背景就關掉
+          contentContainerStyle={{
             width: width * 0.9,
-            // height: 456,
             backgroundColor: $color.white,
             borderRadius: 10,
-          }}>
-          <WsText
-            size={24}
-            color={$color.black}
-            style={{
-              padding: 16
-            }}
-          >{t('已閒置一段時間未瀏覽')}
-          </WsText>
-          <WsText
-            size={18}
-            color={$color.black}
-            style={{
-              paddingHorizontal: 16
-            }}
-          >{
-              t(
-                '是否要繼續使用此平台，否則在{{name}}秒後將自動登出。',
-                { name: countdown }
-              )}
-          </WsText>
-          <WsFlex
-            style={{
-              margin: 16,
-              alignSelf: "flex-end"
-            }}
-          >
-            <TouchableOpacity
-              style={{
-                paddingHorizontal: 16,
-                paddingVertical: 9,
-                borderWidth: 1,
-                borderColor: $color.gray,
-                borderRadius: 25,
-                alignItems: 'center',
-                justifyContent: 'center',
-                minWidth: 128,
-                backgroundColor: $color.white,
-                height: 48
-              }}
-              onPress={() => {
-                clearInterval(countdownInterval.current)
-                setCountdown(initCount)
-                setIdleAlertVisible(false)
-                setRequestLoginVisible(false)
-                setCountdownEnded(false)
-                alreadyLockedRef.current = false;
-              }}>
-              <WsText
-                size={14}
-                color={$color.gray}
-              >{t('繼續使用')}
-              </WsText>
-            </TouchableOpacity>
-            <WsGradientButton
-              style={{
-                width: 128,
-              }}
-              onPress={() => {
-                $_logout()
-              }}>
-              {t('登出')}
-            </WsGradientButton>
-          </WsFlex>
-        </View>
-      </WsPopup>
+            alignSelf: 'center',
+          }}
+        >
+          <View>
+            <WsText size={24} color={$color.black} style={{ padding: 16 }}>
+              {t('已閒置一段時間未瀏覽')}
+            </WsText>
 
-      <WsPopup
-        active={requestLoginVisible}
-        onClose={() => {
-        }}>
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : null}
-          style={{
-          }}>
-          <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
-            <View style={{
-              minWidth: width * 0.9,
-              margin: 16,
-              padding: 16,
-              borderRadius: 8,
-              backgroundColor: $color.white,
-            }}>
-              <View
+            <WsText size={18} color={$color.black} style={{ paddingHorizontal: 16 }}>
+              {t('是否要繼續使用此平台，否則在{{name}}秒後將自動登出。', { name: countdown })}
+            </WsText>
+
+            <WsFlex style={{ margin: 16, alignSelf: 'flex-end' }}>
+              <TouchableOpacity
                 style={{
-                  maxHeight: height * 0.55
+                  paddingHorizontal: 16,
+                  paddingVertical: 9,
+                  borderWidth: 1,
+                  borderColor: $color.gray,
+                  borderRadius: 25,
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  minWidth: 128,
+                  backgroundColor: $color.white,
+                  height: 48,
+                  marginRight: 12,
+                }}
+                onPress={() => {
+                  clearInterval(countdownInterval.current)
+                  setCountdown(initCount)
+                  setIdleAlertVisible(false)
+                  setRequestLoginVisible(false)
+                  setCountdownEnded(false)
+                  alreadyLockedRef.current = false
                 }}
               >
-                <ScrollView>
-                  {topErrorMessage ? (
-                    <WsErrorMessage
-                      style={{
-                        marginVertical: 8,
-                        marginLeft: -8
-                      }}>
-                      {topErrorMessage}
-                    </WsErrorMessage>
-                  ) : (
-                    <>
-                      <WsText
-                        size={24}
-                        color={$color.black}
-                        style={{
-                          marginBottom: 8
-                        }}
-                      >{t(`已閒置過久`)}
-                      </WsText>
-                      <WsText
-                        size={18}
-                        color={$color.black}
-                        style={{
-                          marginBottom: 8
-                        }}
-                      >{t('為了保護您的資料安全，本系統已鎖定，請重新登入。')}
-                      </WsText>
-                    </>
-                  )}
+                <WsText size={14} color={$color.gray}>{t('繼續使用')}</WsText>
+              </TouchableOpacity>
 
-                  <WsState
-                    style={{
-                      marginTop: 16,
-                    }}
-                    type="email"
-                    label={i18next.t('帳號')}
-                    placeholder={i18next.t('輸入')}
-                    value={email}
-                    autoFocus={true}
-                    placeholderTextColor={$color.gray}
-                    onChange={setEmail}
-                  />
-                  <WsState
-                    style={{
-                      marginTop: 16,
-                    }}
-                    ref={passwordInput}
-                    type="password"
-                    label={i18next.t('密碼')}
-                    placeholder={i18next.t('輸入')}
-                    placeholderTextColor={$color.gray}
-                    value={password}
-                    autoCompleteType="password"
-                    textContentType="password"
-                    onSubmitEditing={
-                      () => $_onSubmit(email, password)
-                    }
-                    onChange={setPassword}
-                  />
-                  <WsGradientButton
-                    style={{
-                      marginTop: 30
-                    }}
-                    isLoading={isLoading}
-                    isDisabled={!isSubmittable}
-                    onPress={
-                      () => $_onSubmit(email, password)
-                    }
-                    borderRadius={30}>
-                    {i18next.t('登入解鎖')}
-                  </WsGradientButton>
+              <WsGradientButton style={{ width: 128 }} onPress={$_logout}>
+                {t('登出')}
+              </WsGradientButton>
+            </WsFlex>
+          </View>
+        </PaperModal>
+      </Portal>
 
-                  {Platform.OS === 'ios' && (
-                    <View
-                      style={{
-                        justifyContent: 'center',
-                        alignItems: 'center',
-                      }}
-                    >
-                      <TouchableOpacity
-                        style={{
-                          alignItems: 'center',
-                          marginTop: 16,
-                        }}
-                        onPress={() => {
-                          $_onFocus()
-                        }}
-                      >
-                        <Image
-                          style={{
-                            width: 72,
-                            height: 72,
-                          }}
-                          source={require('@/__reactnative_stone/assets/img/face-id.png')}
-                        />
-                        <WsText size={14} color={$color.primary}>
-                          {'Face ID'}
+      <Portal>
+        <PaperModal
+          visible={requestLoginVisible}
+          onDismiss={() => { }}
+          dismissable={false}
+          contentContainerStyle={{
+            width: width * 0.9,
+            backgroundColor: $color.white,
+            borderRadius: 8,
+            padding: 16,
+            alignSelf: 'center',
+            maxHeight: height * 0.8, // 讓內容可滾
+          }}
+        >
+          <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+            <TouchableWithoutFeedback onPress={Keyboard.dismiss}>
+              <View>
+                <View style={{ maxHeight: height * 0.55 }}>
+                  <ScrollView>
+                    {topErrorMessage ? (
+                      <WsErrorMessage style={{ marginVertical: 8, marginLeft: -8 }}>
+                        {topErrorMessage}
+                      </WsErrorMessage>
+                    ) : (
+                      <>
+                        <WsText size={24} color={$color.black} style={{ marginBottom: 8 }}>
+                          {t('已閒置過久')}
                         </WsText>
-                      </TouchableOpacity>
-                    </View>
-                  )}
+                        <WsText size={18} color={$color.black} style={{ marginBottom: 8 }}>
+                          {t('為了保護您的資料安全，本系統已鎖定，請重新登入。')}
+                        </WsText>
+                      </>
+                    )}
 
-                </ScrollView>
+                    <WsState
+                      style={{ marginTop: 16 }}
+                      type="email"
+                      label={i18next.t('帳號')}
+                      placeholder={i18next.t('輸入')}
+                      value={email}
+                      autoFocus
+                      placeholderTextColor={$color.gray}
+                      onChange={setEmail}
+                    />
+
+                    <WsState
+                      style={{ marginTop: 16 }}
+                      ref={passwordInput}
+                      type="password"
+                      label={i18next.t('密碼')}
+                      placeholder={i18next.t('輸入')}
+                      placeholderTextColor={$color.gray}
+                      value={password}
+                      autoCompleteType="password"
+                      textContentType="password"
+                      onSubmitEditing={() => $_onSubmit(email, password)}
+                      onChange={setPassword}
+                    />
+
+                    <WsGradientButton
+                      style={{ marginTop: 30 }}
+                      isLoading={isLoading}
+                      isDisabled={!isSubmittable}
+                      onPress={() => $_onSubmit(email, password)}
+                      borderRadius={30}
+                    >
+                      {i18next.t('登入解鎖')}
+                    </WsGradientButton>
+
+                    {Platform.OS === 'ios' && (
+                      <View style={{ justifyContent: 'center', alignItems: 'center' }}>
+                        <TouchableOpacity
+                          style={{ alignItems: 'center', marginTop: 16 }}
+                          onPress={$_onFocus}
+                        >
+                          <Image
+                            style={{ width: 72, height: 72 }}
+                            source={require('@/__reactnative_stone/assets/img/face-id.png')}
+                          />
+                          <WsText size={14} color={$color.primary}>{'Face ID'}</WsText>
+                        </TouchableOpacity>
+                      </View>
+                    )}
+                  </ScrollView>
+                </View>
               </View>
-            </View>
-          </TouchableWithoutFeedback>
-        </KeyboardAvoidingView>
-      </WsPopup>
+            </TouchableWithoutFeedback>
+          </KeyboardAvoidingView>
+        </PaperModal>
+      </Portal>
+
     </>
   );
 }
 
 export default WsDetectIdle002
-

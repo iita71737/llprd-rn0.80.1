@@ -28,8 +28,6 @@ import $color from '@/__reactnative_stone/global/color'
 import config from '@/__config'
 import * as ImagePicker from 'react-native-image-picker'
 import { useTranslation } from 'react-i18next'
-// import DocumentPicker from 'react-native-document-picker'
-import DocumentPicker from '@react-native-documents/picker'
 import { launchImageLibrary } from 'react-native-image-picker'
 import { PermissionsAndroid } from 'react-native'
 import { Image, Video } from 'react-native-compressor';
@@ -38,6 +36,7 @@ import RNFS from 'react-native-fs'
 import { Camera, useCameraDevice } from 'react-native-vision-camera'
 import { useNavigation } from '@react-navigation/native'
 import HeicConverter from 'react-native-heic-converter';
+import { pick, types } from '@react-native-documents/picker'
 
 const WsStateFilesAndImagesPicker = props => {
   const { width, height } = Dimensions.get('window')
@@ -56,7 +55,8 @@ const WsStateFilesAndImagesPicker = props => {
     modelName,
     uploadToFileStore,
     oneFile,
-    testID
+    testID,
+    desVisible = true
   } = props
 
   // States
@@ -345,6 +345,30 @@ const WsStateFilesAndImagesPicker = props => {
     return `${baseName}.${forceExt}`;
   };
 
+  const sanitizeFileName = (fileName) => {
+    if (!fileName || typeof fileName !== 'string') return fileName
+    return fileName.replace(/[#?%&/\\=$]/g, '')
+  }
+
+  const toFileUri = (uri) => {
+    if (!uri) return uri
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(uri)) return uri // file://, content://, http(s)://
+    if (uri.startsWith('/')) return `file://${uri}`
+    return uri
+  }
+
+  const copyToSafeTemp = async (rawUri, safeFileName) => {
+    const fileUri = toFileUri(rawUri)
+    if (Platform.OS !== 'ios') return fileUri
+    if (!fileUri?.startsWith('file://')) return fileUri
+
+    const rawPath = fileUri.replace('file://', '')
+    const srcPath = decodeURIComponent(rawPath)
+    const dstPath = `${RNFS.TemporaryDirectoryPath}/${Date.now()}_${safeFileName}`
+    await RNFS.copyFile(srcPath, dstPath)
+    return `file://${dstPath}`
+  }
+
   const $_onCameraPress = () => {
     if (Platform.OS === 'android') {
       $_onCameraPressForAndroid()
@@ -356,23 +380,39 @@ const WsStateFilesAndImagesPicker = props => {
 
   // Browse Files
   const $_onBrowsePress = async () => {
-    console.log('1111');
     try {
-      const response = await DocumentPicker.pick({})
-      const _value = [...value]
+      const response = await pick({})
+      console.log(response,'QAQ response')
+      const nextResponse = []
       for (const item of response) {
+        const safeName = sanitizeFileName(item?.name)
+        if (safeName && safeName !== item?.name) {
+          const safeUri = await copyToSafeTemp(item?.uri, safeName)
+          nextResponse.push({ ...item, name: safeName, uri: safeUri })
+        } else {
+          nextResponse.push(item)
+        }
+      }
+      const _value = Array.isArray(value) ? [...value] : []
+      for (const item of nextResponse) {
         await processResponse(item, _value);
       }
     } catch (err) {
-      if (DocumentPicker.isCancel(err)) {
-        console.log(err)
+      // Android 有 code；iOS 可能只有 message
+      const isCancel =
+        err?.code === 'DOCUMENT_PICKER_CANCELED' ||
+        err?.message?.includes('user canceled') ||
+        err?.message?.includes('The operation was cancelled')
+      if (isCancel) {
+        console.log('✅ 使用者取消選擇')
       } else {
-        throw err
+        console.error('❌ 發生其他錯誤:', err)
       }
     }
   }
   // 壓縮流程
   const processResponse = async (responseItem, _value) => {
+    console.log('壓縮流程')
     try {
       let { uri, type, name } = responseItem;
       if (!Array.isArray(_value)) _value = [];
@@ -418,7 +458,6 @@ const WsStateFilesAndImagesPicker = props => {
           return;
         }
       }
-
       // 加入清單
       _value.push({
         lazyUri: uri,
@@ -652,23 +691,24 @@ const WsStateFilesAndImagesPicker = props => {
         ) : null
       }
 
-      <WsDes
-        color={fileSizeExceed ? $color.danger : $color.gray}
-        style={{
-          paddingTop: 8
-        }}>
-        {`${t('檔案大小限制')} ≤ 30MB`}
-      </WsDes>
-      <WsDes
-        color={fileDurationExceed ? $color.danger : $color.gray}
-        style={{
-        }}>
-        {`${t('影像長度限制')} ≤ ${t('{number}分鐘', { number: 3 })}`}
-      </WsDes>
+      {desVisible && (
+        <>
+          <WsDes
+            color={fileSizeExceed ? $color.danger : $color.gray}
+            style={{
+              paddingTop: 8
+            }}>
+            {`${t('檔案大小限制')} ≤ 30MB`}
+          </WsDes>
+          <WsDes
+            color={fileDurationExceed ? $color.danger : $color.gray}
+            style={{
+            }}>
+            {`${t('影像長度限制')} ≤ ${t('{number}分鐘', { number: 3 })}`}
+          </WsDes>
+        </>
+      )}
     </>
   )
 }
 export default WsStateFilesAndImagesPicker
-
-
-

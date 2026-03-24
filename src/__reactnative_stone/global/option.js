@@ -20,18 +20,23 @@ const CustomBackButton = () => {
 
 const option = {
   headerOption: {
-    // headerBackImage: () => <CustomBackButton />,
     headerStyle: {
       borderBottomWidth: 0,
       elevation: 0,
-      backgroundColor: $color.primary
+      backgroundColor: $color.primary,
+      shadowColor: 'transparent',
     },
     headerTitleStyle: {
-      fontSize: 17,
-      color: $color.white
+      fontSize: 18,
+      color: $color.white,
+      fontWeight: 'normal',
+      lineHeight: 24,
+      letterSpacing: 0.6
     },
     headerTitleAlign: 'center',
     headerTintColor: '#fff',
+    headerTransparent: false,
+
     // 231228-Navigation BUG
     // transitionSpec: {
     //   open: {

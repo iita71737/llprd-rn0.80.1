@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react'
+import React, { useState, useMemo, useCallback } from 'react'
 import {
   ScrollView,
   View,
@@ -22,7 +22,6 @@ import {
   WsBottomSheet,
   WsInfo,
   WsIcon,
-  WsSubtaskCard,
   WsPopup,
   WsLoading,
   LlFileFolderCard
@@ -31,7 +30,7 @@ import S_EventType from '@/services/api/v1/event_type'
 import { useTranslation } from 'react-i18next'
 import i18next from 'i18next'
 import { useSelector } from 'react-redux'
-import { useNavigation } from '@react-navigation/native'
+import { useNavigation, useFocusEffect } from '@react-navigation/native'
 import S_SystemClass from '@/__reactnative_stone/services/api/v1/system_class'
 import moment from 'moment'
 import $color from '@/__reactnative_stone/global/color'
@@ -381,10 +380,10 @@ const FileStoreSubLayer = ({ route }, props) => {
   }
   const removeLastSlashSegment = (path) => {
     if (!path.includes('/')) {
-      return '最上層';
+      return `${t('最上層')}`;
     }
     const lastSlashIndex = path.lastIndexOf('/');
-    return `最上層/${path.substring(0, lastSlashIndex)}`;
+    return `${t('最上層')}/${path.substring(0, lastSlashIndex)}`;
   }
   // FUNC
   const handleBreadcrumbPress = (index) => {
@@ -397,7 +396,8 @@ const FileStoreSubLayer = ({ route }, props) => {
       folder_path: folder_path,
       folder_uuid_path: folder_uuid_path,
       breadcrumbs: updatedBreadcrumbs,
-      tab: tab
+      tab: tab,
+      folderScope: folderScope
     });
   };
 
@@ -735,6 +735,13 @@ const FileStoreSubLayer = ({ route }, props) => {
     $_setBottomSheet()
   }, [isBottomSheetActive, folderScope])
 
+  useFocusEffect(
+    useCallback(() => {
+      $_setNavigationOption()
+      $_setBottomSheet()
+    }, [_canCreateFolder, _canCreateFile, t]),
+  )
+
   React.useEffect(() => {
     $_setBottomSheetItems002()
     $_setBottomSheetItems003()
@@ -772,7 +779,7 @@ const FileStoreSubLayer = ({ route }, props) => {
                   navigation.navigate('FileStore')
                 }}
               >
-                <WsText color={$color.primary}>{'最上層'}</WsText>
+                <WsText color={$color.primary}>{t('最上層')}</WsText>
               </TouchableOpacity>
               {currentBreadcrumbs && currentBreadcrumbs.map((crumb, index) => (
                 <>
@@ -857,6 +864,8 @@ const FileStoreSubLayer = ({ route }, props) => {
           remind2={
             (actionType === 'edit' || actionType === 'create') ? t('請注意，當您將資料夾共享至其他單位，非本單位只能唯讀') : null
           }
+          tab={tab}
+          folderScope={folderScope}
         ></LlFileFolderCRUDModal >
       )}
 

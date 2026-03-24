@@ -36,7 +36,6 @@ import LlToggleTabBar001 from '@/components/LlToggleTabBar001'
 import moment from 'moment'
 import $color from '@/__reactnative_stone/global/color'
 import { useTranslation } from 'react-i18next'
-import { WebView } from 'react-native-webview'
 import AsyncStorage from '@react-native-community/async-storage'
 import { useRoute } from '@react-navigation/native'
 import S_GuidelineArticleVersion from '@/services/api/v1/guideline_article_version'
@@ -58,7 +57,8 @@ const LlArticleCard001 = props => {
     actVersionId,
     pickValueId,
     system_subclasses,
-    testID
+    testID,
+    onTaskCreatePress
   } = props
 
   // States
@@ -121,6 +121,15 @@ const LlArticleCard001 = props => {
     })
   }
 
+  const $_onPressCreateTask = async () => {
+    if (onTaskCreatePress) {
+      onTaskCreatePress(article)
+      return
+    }
+    await $_setStorage(article.id)
+    $_createTask()
+  }
+
   const $_isEffect = effect => {
     const diff = moment(new Date()).diff(moment(effect), 'days')
     if (diff < 0) {
@@ -129,6 +138,42 @@ const LlArticleCard001 = props => {
       return false
     }
   }
+
+  const _articleHierarchyTitles = React.useMemo(() => {
+    const _levels = [
+      { key: 'part', text: article?.part },
+      { key: 'chapter', text: article?.chapter },
+      { key: 'division', text: article?.division },
+      { key: 'section', text: article?.section },
+      { key: 'sub_section', text: article?.sub_section }
+    ]
+
+    let _depth = 0
+    const _result = []
+    _levels.forEach(level => {
+      const _text = typeof level.text === 'string'
+        ? level.text.trim()
+        : level.text
+      if (!_text) {
+        return
+      }
+      _result.push({
+        key: level.key,
+        text: _text,
+        indent: _depth
+      })
+      _depth += 1
+    })
+    return _result
+  }, [
+    article?.part,
+    article?.chapter,
+    article?.division,
+    article?.section,
+    article?.sub_section
+  ])
+
+  // console.log(article, 'articleQQ')
 
   return (
     <>
@@ -140,135 +185,152 @@ const LlArticleCard001 = props => {
                 backgroundColor: $color.white
               },
               style
-            ]}>
-            {article.chapter != '' &&
+            ]}
+          >
+            {_articleHierarchyTitles.map(level => (
               <WsTitle
-                fontSize={18}
+                key={level.key}
+                fontSize={20}
                 fontWeight={'600'}
                 style={{
                   marginBottom: 16,
-                  // borderWidth:1,
+                  marginLeft: level.indent * 16
                 }}
               >
-                {article.chapter}
+                {level.text}
               </WsTitle>
-            }
+            ))}
 
             {article.no_text != '' && (
               <WsFlex
                 justifyContent={'space-between'}
                 style={{
-                  marginBottom: 16,
+                  // marginBottom: 16,
+                  // borderWidth: 1,
                 }}
               >
-                <WsText size={18} fontWeight={'600'}>
+                <WsText
+                  size={16}
+                  fontWeight={'600'}
+                  style={{
+                    // borderWidth: 1,
+                  }}
+                  color={$color.primary}
+                >
                   {article.no_text}
                 </WsText>
-
-                {actVersionId &&
-                  article.act_version &&
-                  actVersionId === article.act_version.id ? (
-                  <WsFlex
-                    justifyContent="space-between"
-                    style={{
-                      marginLeft: 8,
-                      flex: 1,
-                    }}
-                  >
-                    <WsTag
-                      backgroundColor={$color.yellow11l}
-                      textColor={$color.gray2d}
-                    >
-                      {t('更新')}
-                    </WsTag>
-                  </WsFlex>
-                ) : (
-                  <View></View>
-                )}
-                <WsFlex
-                  style={{
-                    marginLeft: 8,
-                    // borderWidth: 2
-                    flexDirection: 'column',
-                  }}
-                >
-                  {!article.task &&
-                    actVersionId &&
-                    article.act_version &&
-                    actVersionId === article.act_version.id && (
-                      <TouchableOpacity
-                        color={$color.primary}
-                        textColor={$color.white}
-                        isFullWidth={false}
-                        borderRadius={28}
-                        textSize={14}
-                        style={{
-                          padding: 10,
-                          backgroundColor: $color.primary,
-                          borderRadius: 28,
-                          borderWidth: 0.3,
-                          borderColor: $color.primary,
-                          zIndex: 999,
-                          marginRight: 8,
-                          marginBottom: 4,
-                        }}
-                        onPress={() => {
-                          $_setStorage(article.id)
-                          $_createTask()
-                        }}>
-                        <View
-                          style={{
-                            flexDirection: 'row',
-                            justifyContent: 'center',
-                            alignItems: 'center'
-                          }}>
-                          <WsIcon
-                            color={$color.white}
-                            name={'ll-nav-assignment-filled'}
-                            size={16}
-                            style={{
-                              marginRight: 4
-                            }}
-                          >
-                          </WsIcon>
-                          <WsText color={$color.white} size={12}>
-                            {t('建立任務')}
-                          </WsText>
-                        </View>
-                      </TouchableOpacity>
-                    )}
-                  {article.prev_version &&
-                    article.prev_version.length > 0 &&
-                    article.article &&
-                    article.article.act_version &&
-                    actVersionId === article.act_version.id && (
-                      <TouchableOpacity
-                        style={{
-                          borderColor: $color.gray,
-                          borderWidth: 1,
-                          borderRadius: 25,
-                          justifyContent: 'center',
-                          alignItems: 'center',
-                          paddingHorizontal: 16,
-                          paddingVertical: 8
-                        }}
-                        onPress={() => {
-                          navigation.navigate({
-                            name: 'ArticleHistory',
-                            params: {
-                              article: article,
-                              actId: actId,
-                              articleId: article.article.id,
-                              prevId: article.prev_version[0].id
-                            }
-                          })
-                        }}>
-                        <WsText color={$color.gray} size={12}>{t('沿革')}</WsText>
-                      </TouchableOpacity>
-                    )}
-                </WsFlex>
               </WsFlex>
             )}
+
+            <WsFlex
+              style={{
+              }}
+            >
+
+              {actVersionId &&
+                article.act_version &&
+                actVersionId === article.act_version.id ? (
+                <WsFlex
+                  justifyContent="space-between"
+                  style={{
+                    marginLeft: 8,
+                    flex: 1
+                  }}
+                >
+                  <WsTag
+                    backgroundColor={$color.yellow11l}
+                    textColor={$color.gray2d}
+                  >
+                    {t('更新')}
+                  </WsTag>
+                </WsFlex>
+              ) : (
+                <View></View>
+              )}
+
+              <WsFlex
+                style={{
+                  // marginLeft: 8,
+                  // borderWidth: 1,
+                  // flexDirection: 'column',
+                }}
+              >
+                {!article.task &&
+                  actVersionId &&
+                  article.act_version &&
+                  actVersionId === article.act_version.id && (
+                    <TouchableOpacity
+                      color={$color.primary}
+                      textColor={$color.white}
+                      isFullWidth={false}
+                      borderRadius={28}
+                      textSize={14}
+                      style={{
+                        // padding: 10,
+                        // backgroundColor: $color.primary,
+                        // borderRadius: 28,
+                        // borderWidth: 0.3,
+                        // borderColor: $color.primary,
+                        zIndex: 999,
+                        marginRight: 4,
+                      }}
+                      onPress={() => {
+                        $_onPressCreateTask()
+                      }}>
+                      <View
+                        style={{
+                          flexDirection: 'row',
+                          justifyContent: 'center',
+                          alignItems: 'center'
+                        }}>
+                        <WsIcon
+                          // color={$color.white}
+                          color={$color.primary}
+                          name={'ll-nav-assignment-filled'}
+                          size={28}
+                          style={{
+                            marginRight: 4
+                          }}
+                        >
+                        </WsIcon>
+                        {/* <WsText color={$color.white} size={12}>
+                        {t('建立任務')}
+                      </WsText> */}
+                      </View>
+                    </TouchableOpacity>
+                  )}
+                {
+                  article.prev_version &&
+                  article.prev_version.length > 0 &&
+                  article.article &&
+                  article.article.act_version &&
+                  actVersionId === article.act_version.id && (
+                    <TouchableOpacity
+                      style={{
+                        borderColor: $color.gray,
+                        borderWidth: 1,
+                        borderRadius: 25,
+                        justifyContent: 'center',
+                        alignItems: 'center',
+                        paddingHorizontal: 16,
+                        paddingVertical: 4
+                      }}
+                      onPress={() => {
+                        navigation.navigate({
+                          name: 'ArticleHistory',
+                          params: {
+                            article: article,
+                            actId: actId,
+                            articleId: article.article.id,
+                            prevId: article.prev_version[0].id
+                          }
+                        })
+                      }}>
+                      <WsText color={$color.gray} size={12}>{t('沿革')}</WsText>
+                    </TouchableOpacity>
+                  )}
+              </WsFlex>
+            </WsFlex>
 
             {$_isEffect(article.effect_at) && (
               <WsDes
@@ -436,7 +498,7 @@ const LlArticleCard001 = props => {
                                 zIndex: 999,
                               }}
                               onPress={() => {
-                                $_createTask()
+                                $_onPressCreateTask()
                               }}>
                               <View
                                 style={{

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useState } from 'react'
 import { View, Pressable, TouchableOpacity, Dimensions, TextInput } from 'react-native'
 import {
   WsStateCheckBox,
@@ -21,7 +21,6 @@ import {
   WsStateFile,
   WsStateFiles,
   WsStateModels,
-  WsStateLayerSelect,
   WsStateToggleBtn,
   WsDialog,
   WsStateSubtaskCardShow,
@@ -44,7 +43,13 @@ import {
   LlRelatedGuidelineModalPicker,
   LlRelatedGuidelineBindArticleModalPicker,
   WsStateModelsUserScopes,
-  LlRelatedModuleModalPicker
+  LlRelatedModuleModalPicker,
+  WsTimeRangePicker,
+  WsFormulaBuilder,
+  WsFormulaBuilder002,
+  WsStateMultiLevelToggle,
+  WsFormulaBuilder003,
+  WsTag
 } from '@/components'
 import $color from '@/__reactnative_stone/global/color'
 import $theme from '@/__reactnative_stone/global/theme'
@@ -57,7 +62,7 @@ const WsState = React.forwardRef((props, ref) => {
     borderRadius,
     borderColor,
     remind = null,
-    remindBtnDisabled = false,
+    remindBtnDisabled = true,
     value,
     type = 'text',
     label,
@@ -105,6 +110,7 @@ const WsState = React.forwardRef((props, ref) => {
     fields,
     renderItem,
     remindRenderItem,
+    remindRenderItem002,
     renderCom,
     renderCustomizedCom,
     renderCom002,
@@ -176,7 +182,17 @@ const WsState = React.forwardRef((props, ref) => {
     showListBelow,
     pagination,
     customizedNameKey,
-    values
+    values,
+    records,
+    statisticsId,
+    sectionId,
+    step,
+    desVisible,
+    canOrder = false,
+    exportAttachmentName,
+    remind002,
+    remindBtnDisabled002 = false,
+    remind002Color = $color.primary,
   } = props
 
   // i18n
@@ -187,8 +203,14 @@ const WsState = React.forwardRef((props, ref) => {
   // State
   const [isError, setIsError] = React.useState(false)
   const [visible, setVisible] = React.useState(false)
+  const [visible002, setVisible002] = React.useState(false)
   const [remindValue, setRemindValue] = React.useState()
   const [passwordVisible, setPasswordVisible] = React.useState(true)
+
+  const [orderMode, setOrderMode] = useState('default')
+  const [orderConfirmToken, setOrderConfirmToken] = useState(0)
+  const [orderCancelToken, setOrderCancelToken] = useState(0)
+
 
   // Effect
   React.useEffect(() => {
@@ -245,6 +267,53 @@ const WsState = React.forwardRef((props, ref) => {
               <WsText size="14" fontWeight={'600'} style={{}}>
                 {label}
               </WsText>
+
+              {remind002 && (
+                <>
+                  <TouchableOpacity
+                    style={{ marginLeft: 4 }}
+                    disabled={remindBtnDisabled002}
+                    onPress={() => {
+                      if (!remindBtnDisabled002) {
+                        setVisible002(true)
+                      }
+                    }}>
+                    <WsFlex style={[autoFocus ? null : {}]}>
+                      <WsIcon
+                        name="md-info-outline"
+                        color={remind002Color}
+                        style={{
+                          marginRight: 4
+                        }}
+                        size={16}
+                      />
+                      <WsText
+                        style={{
+                          paddingRight: 16
+                        }}
+                        size={12}
+                        color={remind002Color}>
+                        {remind002}
+                      </WsText>
+                    </WsFlex>
+                  </TouchableOpacity>
+                  <WsDialog
+                    value={remindValue}
+                    onChange={setRemindValue}
+                    title={dialogTitle}
+                    dialogVisible={visible002}
+                    setDialogVisible={() => {
+                      setVisible002(false)
+                    }}
+                    contentHeight={contentHeight}
+                    contentWidth={width * 0.9}
+                    mode={3}
+                  >
+                    {remindRenderItem002 && <>{remindRenderItem002()}</>}
+                  </WsDialog>
+                </>
+              )}
+
             </WsFlex>
             {rules && rules.includes('required') && (
               <WsText size="14" color={requiredColor}>
@@ -262,8 +331,37 @@ const WsState = React.forwardRef((props, ref) => {
               )
               }
             </View>
-          )
-          }
+          )}
+          {type === 'Ll_filesAndImages' && Array.isArray(value) && value.length > 1 && (
+            <>
+              {orderMode === 'default' ? (
+                <TouchableOpacity onPress={() => setOrderMode('sort')}>
+                  <WsTag>{t('排序')}</WsTag>
+                </TouchableOpacity>
+              ) : (
+                <WsFlex>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setOrderCancelToken(v => v + 1)
+                      setOrderMode('default')
+                    }}
+                  >
+                    <WsTag>{t('取消')}</WsTag>
+                  </TouchableOpacity>
+
+                  <TouchableOpacity
+                    onPress={() => {
+                      setOrderConfirmToken(v => v + 1)
+                      setOrderMode('default')
+                    }}
+                    style={{ marginLeft: 8 }}
+                  >
+                    <WsTag>{t('確認')}</WsTag>
+                  </TouchableOpacity>
+                </WsFlex>
+              )}
+            </>
+          )}
         </WsFlex>
       )}
       {type == 'text' && (
@@ -448,6 +546,15 @@ const WsState = React.forwardRef((props, ref) => {
           disabled={disabled}
           style={style}
           testID={testID}
+        />
+      )}
+      {type == 'radio_group' && (
+        <WsTimeRangePicker
+          {...props}
+          value={value}
+          items={items}
+          onChange={onChange}
+          rules={rules}
         />
       )}
       {type == 'checkbox' && (
@@ -751,6 +858,12 @@ const WsState = React.forwardRef((props, ref) => {
           limitFileExtension={limitFileExtension}
           uploadBtnText={uploadBtnText}
           uploadBtnIcon={uploadBtnIcon}
+          orderMode={orderMode}
+          orderConfirmToken={orderConfirmToken}
+          orderCancelToken={orderCancelToken}
+          desVisible={desVisible}
+          exportAttachmentName={exportAttachmentName}
+          disabled={disabled}
         />
       )}
       {type == 'Ll_relatedAct' && (
@@ -922,17 +1035,6 @@ const WsState = React.forwardRef((props, ref) => {
           />
         </>
       )}
-      {type == 'layerSelect' && (
-        <WsStateLayerSelect
-          value={value}
-          onChange={onChange}
-          items={items && items.length > 0 ? item : undefined}
-          placeholder={placeholder}
-          title={title}
-          valueKey={valueKey}
-          nameKey={nameKey}
-        />
-      )}
       {type == 'subtask' && (
         <WsStateSubtaskCardShow
           value={value}
@@ -972,6 +1074,8 @@ const WsState = React.forwardRef((props, ref) => {
           iconColor={iconColor}
           style={stateStyle}
           testID={testID}
+          onFocus={onFocus}
+          onBlur={onBlur}
         />
       )}
       {type == 'user_scopes' && (
@@ -985,7 +1089,26 @@ const WsState = React.forwardRef((props, ref) => {
           />
         </>
       )}
-      {errorMessage && (
+
+      {(type == 'formula') && (
+        <>
+          <WsFormulaBuilder002
+            placeholder={placeholder}
+            value={value}
+            onChange={onChange}
+            disabled={disabled}
+            isError={isError}
+            params={params}
+            records={records}
+            style={style}
+            statisticsId={statisticsId}
+            sectionId={sectionId}
+            step={step}
+          />
+        </>
+      )}
+
+      {(errorMessage && !disabled) && (
         <>
           {errorMessage.map(errorMessageItem => (
             <WsErrorMessage key={errorMessageItem}>
@@ -997,12 +1120,13 @@ const WsState = React.forwardRef((props, ref) => {
       {remind && (
         <>
           <TouchableOpacity
+            disabled={remindBtnDisabled}
             onPress={() => {
               if (!remindBtnDisabled) {
                 setVisible(true)
               }
             }}>
-            <WsFlex style={[autoFocus ? null : { marginTop: 12 }]}>
+            <WsFlex style={[autoFocus ? null : { marginTop: 4 }]}>
               <WsIcon
                 name="md-info-outline"
                 color={remindColor}
@@ -1015,7 +1139,7 @@ const WsState = React.forwardRef((props, ref) => {
                 style={{
                   paddingRight: 16
                 }}
-                size={12}
+                size={10}
                 color={remindColor}>
                 {remind}
               </WsText>

@@ -18,13 +18,12 @@ import { createMaterialTopTabNavigator } from '@react-navigation/material-top-ta
 import store from '@/store'
 import { setIdleCounter } from '@/store/data';
 
-const Tab = createMaterialTopTabNavigator();
-
 const Act = ({ route, navigation }) => {
   const { width, height } = Dimensions.get('window')
   const { t, i18n } = useTranslation()
 
   const reRouteTabIndex = route.params?.tabIndex
+  const _alliance = route?.params?.alliance
 
   // Redux
   const currentIdleCounter = useSelector(state => state.data.idleCounter)
@@ -44,6 +43,7 @@ const Act = ({ route, navigation }) => {
         view: ActListing,
         props: {
           navigation: navigation,
+          _alliance: _alliance
         }
       },
       {
@@ -52,7 +52,8 @@ const Act = ({ route, navigation }) => {
         view: ActCollection,
         props: {
           navigation: navigation,
-          currentTabIndex: tabIndex
+          currentTabIndex: tabIndex,
+          _alliance: _alliance
         }
       },
       {
@@ -61,7 +62,8 @@ const Act = ({ route, navigation }) => {
         view: ActLibrary,
         props: {
           navigation: navigation,
-          currentTabIndex: tabIndex
+          currentTabIndex: tabIndex,
+          _alliance: _alliance
         }
       },
       {
@@ -70,7 +72,8 @@ const Act = ({ route, navigation }) => {
         view: ActChangeReport,
         props: {
           navigation: navigation,
-          currentTabIndex: tabIndex
+          currentTabIndex: tabIndex,
+          _alliance: _alliance
         }
       }
     ])
@@ -78,7 +81,7 @@ const Act = ({ route, navigation }) => {
 
   React.useEffect(() => {
     $_setTabItems()
-  }, [factory, systemClasses, tabIndex])
+  }, [factory, systemClasses, tabIndex, _alliance])
 
   React.useEffect(() => {
     if (reRouteTabIndex != undefined) {
@@ -90,23 +93,44 @@ const Act = ({ route, navigation }) => {
     store.dispatch(setIdleCounter(currentIdleCounter + 1))
   }, [tabIndex])
 
+  React.useLayoutEffect(() => {
+    navigation.setOptions({
+      // 想顯示自訂返回鍵的情況
+      headerLeft:
+        navigation.canGoBack() && tabIndex !== 2 && tabIndex !== 3
+          ? () => (
+            <WsIconBtn
+              testID="backButton"
+              name="md-chevron-left"
+              color={$color.white}
+              size={24}
+              onPress={() => navigation.goBack()}
+            />
+          )
+          // 想還原成「預設」行為用 undefined；想完全隱藏用 null
+          : undefined,
+    });
+  }, [navigation, tabIndex]);
+
+  React.useEffect(() => {
+    const unsub = navigation.addListener('blur', () => {
+      settabIndex(0);
+    });
+    return unsub;
+  }, [navigation]);
+
   return (
     <>
-      <WsPage
-        hideLeftBtn={tabIndex != 2 && tabIndex != 3 ? false : true}
-        title={t('法規')}
-      >
-        {tabItems && (
-          <WsTabView
-            index={tabIndex}
-            setIndex={settabIndex}
-            items={tabItems}
-            scrollEnabled={true}
-            isAutoWidth={true}
-            fixedTabWidth={128}
-          />
-        )}
-      </WsPage>
+      {tabItems && (
+        <WsTabView
+          index={tabIndex}
+          setIndex={settabIndex}
+          items={tabItems}
+          scrollEnabled={true}
+          isAutoWidth={true}
+          fixedTabWidth={128}
+        />
+      )}
     </>
   )
 }

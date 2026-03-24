@@ -10,7 +10,6 @@ import S_ActType from '@/services/api/v1/act_type'
 import S_ActStatus from '@/services/api/v1/act_status'
 import store from '@/store'
 import {
-  setSystemClasses,
   setEffect,
   setActType,
   setCollectIds,
@@ -29,7 +28,6 @@ import {
 } from '@/store/data'
 import { useSelector } from 'react-redux'
 import { useTranslation } from 'react-i18next'
-// import { langWithApiAndLocal } from '@/__reactnative_stone/global/i18n'
 import i18next from 'i18next'
 import G_i18n from '@/__reactnative_stone/global/i18n'
 import $s from '@/__reactnative_stone/services'
@@ -81,6 +79,7 @@ const InitView = ({ navigation }) => {
       }, 1000)
     } catch (error) {
       console.log(error, '$_AuthCheckInit error')
+      S_Init.routeSet(navigation, false)
     }
   }
 

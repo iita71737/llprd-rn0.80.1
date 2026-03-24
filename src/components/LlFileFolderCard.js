@@ -45,10 +45,11 @@ const LlFileFolderCard = ({
   setParentFile,
   moreBtnVisible = true,
   tab,
+  folderScope,
   setFolderScope,
   testID,
   onPress,
-  style
+  style,
 }) => {
   const { t } = useTranslation()
   const navigation = useNavigation()
@@ -111,10 +112,10 @@ const LlFileFolderCard = ({
   // helper
   const removeLastSlashSegment = (path) => {
     if (!path.includes('/')) {
-      return '最上層';
+      return `${t('最上層')}`;
     }
     const lastSlashIndex = path.lastIndexOf('/');
-    return `最上層/${path.substring(0, lastSlashIndex)}`;
+    return `${t('最上層')}/${path.substring(0, lastSlashIndex)}`;
   }
 
   // Breadcrumbs
@@ -247,13 +248,16 @@ const LlFileFolderCard = ({
               Alert.alert(t('您無此權限'))
               return
             }
-            navigation.push('FileStoreSubLayer', {
-              file_folder: item.id,
-              name: item.name,
-              folder_path: item.folder_path,
-              folder_uuid_path: item.folder_uuid_path,
-              tab: tab,
-              folderScope: tab === 'tab1' ? _folderScope : undefined
+            navigation.push('RoutesApp', {
+              screen: 'FileStoreSubLayer',
+              params: {
+                file_folder: item.id,
+                name: item.name,
+                folder_path: item.folder_path,
+                folder_uuid_path: item.folder_uuid_path,
+                tab: tab,
+                folderScope: _folderScope ? _folderScope : undefined
+              }
             })
           } else if (item.type === 'file_folder' && tab === 'tab4') {
             const _folderScope = await $_checkFolderUserScope(item.id)
@@ -271,17 +275,30 @@ const LlFileFolderCard = ({
               )
               return
             }
-            navigation.push('FileStoreSubLayer', {
-              file_folder: item.id,
-              name: item.name,
-              folder_path: item.folder_path,
-              folder_uuid_path: item.folder_uuid_path,
-              tab: tab,
-              folderScope: _folderScope ? _folderScope : undefined
+            navigation.push('RoutesApp', {
+              screen: 'FileStoreSubLayer',
+              params: {
+                file_folder: item.id,
+                name: item.name,
+                folder_path: item.folder_path,
+                folder_uuid_path: item.folder_uuid_path,
+                tab: tab,
+                folderScope: _folderScope ? _folderScope : undefined
+              }
             })
           } else {
-            navigation.push('FileStoreShow', {
-              id: item.id
+            const _folderScope = await $_checkFolderUserScope(fileFolderId)
+            if (!_folderScope.has_read) {
+              Alert.alert(t('您無此權限'))
+              return
+            }
+            navigation.push('RoutesApp', {
+              screen: 'FileStoreShow',
+              params: {
+                id: item.id,
+                tab: tab,
+                folderScope: _folderScope ? _folderScope : undefined
+              }
             })
           }
         }}
@@ -435,7 +452,7 @@ const LlFileFolderCard = ({
                 <TouchableOpacity
                   disabled={true}
                 >
-                  <WsText color={$color.black} size={12}>{'最上層'}</WsText>
+                  <WsText color={$color.black} size={12}>{t('最上層')}</WsText>
                 </TouchableOpacity>
                 {breadcrumbs.map((crumb, index) => (
                   <>
@@ -516,7 +533,7 @@ const LlFileFolderCard = ({
           />
 
         </WsCard>
-      </TouchableOpacity>
+      </TouchableOpacity >
 
       <WsPopup
         active={visible}

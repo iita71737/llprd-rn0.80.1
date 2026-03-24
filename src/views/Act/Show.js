@@ -18,6 +18,7 @@ import {
 import {
   WsFlex,
   WsTag,
+  WsCard,
   WsCardPassage,
   WsText,
   WsDes,
@@ -52,7 +53,10 @@ import {
   LlNavButton002,
   LlTaskCard002,
   LlInfoContainer001,
-  LlRelatedGuidelineItem001
+  LlRelatedGuidelineItem001,
+  WsPageIndex,
+  LlTaskTemplateCard001,
+  LlTaskTempalteResuePopup001
 } from '@/components'
 import moment from 'moment'
 import $color from '@/__reactnative_stone/global/color'
@@ -71,6 +75,8 @@ import AsyncStorage from '@react-native-community/async-storage'
 import S_ActVersion from '@/services/api/v1/act_version'
 import S_GuidelineArticleVersion from '@/services/api/v1/guideline_article_version'
 import S_GuidelineVersion from '@/services/api/v1/guideline_version'
+import S_TaskFactoryTemplate from '@/services/api/v1/task_factory_template'
+import { scopeSubscriptions, scopePermission } from '@/__reactnative_stone/global/permission'
 
 const ActShow = ({ navigation, route }) => {
   const { t, i18n } = useTranslation()
@@ -83,6 +89,9 @@ const ActShow = ({ navigation, route }) => {
   const collectIds = useSelector(state => state.data.collectIds)
   const currentFactory = useSelector(state => state.data.currentFactory)
   const currentFactoryTags = useSelector(state => state.data.factoryTags)
+  const currentUser = useSelector(state => state.data.currentUser)
+  const currentUserScope = useSelector(state => state.data.userScopes)
+  const canReadTaskTemplate = scopePermission('task-factory-template-read', currentUserScope)
 
   // States
   const [pickValue, setPickValue] = React.useState()
@@ -97,6 +106,31 @@ const ActShow = ({ navigation, route }) => {
   const [actRelatedFileStoreFilesCollapsed, setActRelatedFileStoreFilesCollapsed] = React.useState(true)
 
   const [stateModal, setStateModal] = React.useState(false)
+  const [stateTaskCreateModeModal, setStateTaskCreateModeModal] = React.useState(false)
+  const [stateTemplateModal, setStateTemplateModal] = React.useState(false)
+  const [stateTemplateReuseModal, setStateTemplateReuseModal] = React.useState(false)
+  const [taskCreateArticleVersionId, setTaskCreateArticleVersionId] = React.useState()
+  const [pendingTemplate, setPendingTemplate] = React.useState(null)
+  const [templateHasTaker, setTemplateHasTaker] = React.useState(false)
+  const [templateHasSubTaskTaker, setTemplateHasSubTaskTaker] = React.useState(false)
+  const [includeSubTaskTaker, setIncludeSubTaskTaker] = React.useState(true)
+  const [includeTaskTaker, setIncludeTaskTaker] = React.useState(true)
+  const includeSubTaskTakerRef = React.useRef(true)
+  const includeTaskTakerRef = React.useRef(true)
+  const [taskTemplateFilterFields] = React.useState({
+    system_subclasses: {
+      type: 'system_subclass',
+      label: t('領域')
+    },
+    factory_tags: {
+      type: 'checkbox',
+      label: t('標籤'),
+      items: currentFactoryTags ? currentFactoryTags : [],
+      searchVisible: true,
+      selectAllVisible: false,
+      defaultSelected: false
+    },
+  })
 
   const [tags, setTags] = React.useState(currentFactoryTags ? currentFactoryTags : [])
   const [tagsSearchValue, setTagsSearchValue] = React.useState('')
@@ -120,6 +154,7 @@ const ActShow = ({ navigation, route }) => {
       ...params
     }
   }, [params, actRelatedTaskCollapsed, actRelatedTemplateCollapsed, actRelatedDocsCollapsed, actRelatedFileStoreFilesCollapsed, actVersionRelatedGuidelineCollapsed, actVersionRelatedGuidelineArticles]);
+  console.log(_params,'_params_params')
 
   const [actTags, setActTags] = React.useState([])
   const [collectionIcon, setCollectionIcon] = React.useState()
@@ -336,9 +371,12 @@ const ActShow = ({ navigation, route }) => {
     }
   }
   // 刪除標籤
-  const $_onSubmitDeleteTag = async () => {
+  const $_onSubmitDeleteTag = async (_tagId = tagEditId) => {
+    if (!_tagId) {
+      return
+    }
     try {
-      const _res = await S_FactoryTag.delete(tagEditId)
+      const _res = await S_FactoryTag.delete(_tagId)
       $_factoryTags()
       Alert.alert('標籤刪除成功')
     } catch (error) {
@@ -361,9 +399,23 @@ const ActShow = ({ navigation, route }) => {
       const _res = await S_FactoryTag.show({ modelId: id })
       setTagCount(_res)
       setLoading(false)
+      return _res
     } catch (error) {
+      setLoading(false)
       console.log(error, '$_factoryTags Show')
+      return null
     }
+  }
+  const $_hasAnyRelationCount = (_tagCount) => {
+    if (!_tagCount || typeof _tagCount !== 'object') {
+      return false
+    }
+    return Object.keys(_tagCount).some(key => {
+      if (!key.endsWith('_count')) {
+        return false
+      }
+      return Number(_tagCount?.[key] || 0) > 0
+    })
   }
 
   // RENDER
@@ -392,10 +444,14 @@ const ActShow = ({ navigation, route }) => {
             testID={`ws-outline-delete-${index}`}
             name={'ws-outline-delete'}
             size={24}
-            onPress={() => {
-              setPopupActiveForDelete(true)
-              $_fetchFactoryTag(item.id)
+            onPress={async () => {
               setTagEditId(item.id)
+              const _tag = await $_fetchFactoryTag(item.id)
+              if ($_hasAnyRelationCount(_tag)) {
+                setPopupActiveForDelete(true)
+                return
+              }
+              $_onSubmitDeleteTag(item.id)
             }}
           ></WsIconBtn>
         </WsFlex>
@@ -404,10 +460,13 @@ const ActShow = ({ navigation, route }) => {
   };
 
   // Storage-Create-Task-Bind-Act
-  const $_setStorage = async () => {
-    const _defaultValue = {
+  const $_getActTaskDefaultValue = (articleVersionId) => {
+    const _actSystemSubclasses = act?.system_subclasses ? act.system_subclasses : []
+    return {
       act_id: id,
       act_version: pickValue && pickValue.id ? pickValue.id : undefined,
+      article_version: articleVersionId ? articleVersionId : undefined,
+      system_subclasses: _actSystemSubclasses,
       redirect_routes: [
         {
           name: 'ActIndex',
@@ -420,8 +479,90 @@ const ActShow = ({ navigation, route }) => {
         }
       ]
     }
+  }
+
+  const $_setStorage = async (articleVersionId) => {
+    const _defaultValue = $_getActTaskDefaultValue(articleVersionId)
     const _task = JSON.stringify(_defaultValue)
     await AsyncStorage.setItem('TaskCreate', _task)
+  }
+
+  const $_createTaskFromTemplate = async (
+    _template,
+    {
+      includeSubTaskTaker,
+      includeTaskTaker
+    },
+    articleVersionId
+  ) => {
+    const _taskCreateDraft = S_TaskFactoryTemplate.getTaskCreateDraftFromTemplate(_template, {
+      includeSubTaskTaker,
+      includeTaskTaker,
+      currentUser: currentUser || null
+    })
+    const _actDefaultValue = $_getActTaskDefaultValue(articleVersionId)
+    const _templateSubclasses = Array.isArray(_taskCreateDraft?.system_subclasses)
+      ? _taskCreateDraft.system_subclasses
+      : []
+    const _actSubclasses = Array.isArray(_actDefaultValue?.system_subclasses)
+      ? _actDefaultValue.system_subclasses
+      : []
+    const _mergedSystemSubclasses = [..._templateSubclasses, ..._actSubclasses].reduce((acc, item) => {
+      if (!item) {
+        return acc
+      }
+      const _key = typeof item === 'object'
+        ? (item.id || item.name || JSON.stringify(item))
+        : String(item)
+      if (!acc._set.has(_key)) {
+        acc._set.add(_key)
+        acc._list.push(item)
+      }
+      return acc
+    }, { _set: new Set(), _list: [] })._list
+
+    await AsyncStorage.removeItem('TaskCreate')
+    await AsyncStorage.setItem('TaskCreate', JSON.stringify({
+      ..._taskCreateDraft,
+      ..._actDefaultValue,
+      system_subclasses: _mergedSystemSubclasses
+    }))
+    navigation.push('RoutesTask', {
+      screen: 'TaskCreate'
+    })
+  }
+
+  const $_onSelectTemplateForCreate = async (template) => {
+    try {
+      if (!template?.id) {
+        return
+      }
+      const _template = await S_TaskFactoryTemplate.show({
+        modelId: template.id
+      })
+      const _hasTemplateTaker = Boolean(_template?.taker)
+      const _hasSubTaskTaker = Array.isArray(_template?.subtask_factory_templates)
+        && _template.subtask_factory_templates.some(subTask => Boolean(subTask?.taker))
+      setPendingTemplate(_template)
+      setTemplateHasTaker(_hasTemplateTaker)
+      setTemplateHasSubTaskTaker(_hasSubTaskTaker)
+      setIncludeTaskTaker(_hasTemplateTaker)
+      setIncludeSubTaskTaker(_hasSubTaskTaker)
+      includeTaskTakerRef.current = _hasTemplateTaker
+      includeSubTaskTakerRef.current = _hasSubTaskTaker
+      if (!_hasTemplateTaker && !_hasSubTaskTaker) {
+        setStateTemplateModal(false)
+        await $_createTaskFromTemplate(_template, {
+          includeSubTaskTaker: false,
+          includeTaskTaker: false
+        }, taskCreateArticleVersionId)
+        return
+      }
+      setStateTemplateModal(false)
+      setStateTemplateReuseModal(true)
+    } catch (error) {
+      console.log(error)
+    }
   }
   // HELPER
   const $_ratio = (item) => {
@@ -461,6 +602,17 @@ const ActShow = ({ navigation, route }) => {
     return unsubscribe;
   }, [navigation]);
 
+  // helper area
+  const namesFrom = (val: any) => {
+    const arr = Array.isArray(val) ? val : (val ? [val] : []);
+    return arr
+      .map((a) => (typeof a === 'string' ? a : a?.name ?? a?.label ?? ''))
+      .filter(Boolean)
+      .join('、');
+  };
+  const areaNames = namesFrom(act?.areas ?? act?.area);
+  const areaSectionNames = namesFrom(act?.area_sections);
+
   return (
     <>
       {act && act.last_version && params ? (
@@ -483,41 +635,57 @@ const ActShow = ({ navigation, route }) => {
                       backgroundColor: $color.white
                     }}>
                     <WsText size={24} testID={'法規法條名稱'}>{act.last_version.name}</WsText>
-                    <WsDes
-                      style={{
-                        marginTop: 8
-                      }}>
-                      {t('修正發布日')}{' '}
-                      {moment(act.last_version && act.last_version.announce_at ? act.last_version.announce_at : null).format(
-                        'YYYY-MM-DD'
-                      )}
-                    </WsDes>
-                    {act.last_version && act.last_version.effect_at && (
-                      <WsDes
+
+                    {act.areas && (
+                      <View
                         style={{
                           marginTop: 8
-                        }}>
-                        {t('生效日')}{' '}
-                        {moment(act.last_version && act.last_version.effect_at ? act.last_version.effect_at : null).format(
-                          'YYYY-MM-DD'
-                        )}
-                      </WsDes>
-                    )
-                    }
-                    <WsDes
-                      style={{
-                        marginTop: 8,
-                        marginBottom: 8,
-                      }}>
-                      {t('法規狀態')}{' '}
-                      {act.act_status && act.act_status.name ? t(act.act_status.name) : null}
-                    </WsDes>
+                        }}
+                      >
+                        <WsInfo
+                          labelSize={12}
+                          textSize={12}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                          }}
+                          labelWidth={100}
+                          type="text"
+                          value={areaNames}
+                          label={t('地區')}
+                        />
+                      </View>
+                    )}
+
+                    {act.area_sections &&
+                      act.area_sections.length > 0 && (
+                        <View
+                          style={{
+                            marginTop: 8
+                          }}
+                        >
+                          <WsInfo
+                            labelSize={12}
+                            textSize={12}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                            }}
+                            labelWidth={100}
+                            type="text"
+                            value={areaSectionNames}
+                            label={t('子地區')}
+                          />
+                        </View>
+                      )}
+
                     <WsFlex
                       flexWrap={'wrap'}
                       style={{
                         // borderWidth:1,
                       }}
                     >
+                      <WsText size={12} fontWeight={600} style={{ width: 108 }}>{t('領域')}</WsText>
                       {act.system_subclasses.map(
                         (systemSubClass, systemSubClassIndex) => {
                           return (
@@ -534,10 +702,90 @@ const ActShow = ({ navigation, route }) => {
                         }
                       )}
                     </WsFlex>
+
+                    {act.act_type &&
+                      act.act_type.name && (
+                        <View
+                          style={{
+                            // marginTop: 8
+                          }}
+                        >
+                          <WsInfo
+                            labelSize={12}
+                            textSize={12}
+                            style={{
+                              flexDirection: 'row',
+                              alignItems: 'center',
+                            }}
+                            labelWidth={100}
+                            type="text"
+                            value={t(act.act_type.name)}
+                            label={t('法規類別')}
+                          />
+                        </View>
+                      )}
+
+                    <View
+                      style={{
+                        marginTop: 8
+                      }}
+                    >
+                      <WsInfo
+                        labelSize={12}
+                        textSize={12}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                        }}
+                        labelWidth={100}
+                        label={t('修正發布日')}
+                        value={moment(act.last_version && act.last_version.announce_at ? act.last_version.announce_at : null).format('YYYY-MM-DD')}
+                      />
+                    </View>
+
+                    {act.last_version && act.last_version.effect_at && (
+                      <View
+                        style={{
+                          marginTop: 8
+                        }}
+                      >
+                        <WsInfo
+                          labelSize={12}
+                          textSize={12}
+                          style={{
+                            flexDirection: 'row',
+                            alignItems: 'center',
+                          }}
+                          labelWidth={100}
+                          label={t('修正發布日')}
+                          value={moment(act.last_version && act.last_version.effect_at ? act.last_version.effect_at : null).format('YYYY-MM-DD')}
+                        />
+                      </View>
+                    )}
+
+                    <View
+                      style={{
+                        marginTop: 8
+                      }}
+                    >
+                      <WsInfo
+                        labelSize={12}
+                        textSize={12}
+                        style={{
+                          flexDirection: 'row',
+                          alignItems: 'center',
+                        }}
+                        labelWidth={100}
+                        type="text"
+                        value={t(act.act_status && act.act_status.name ? t(act.act_status.name) : null)}
+                        label={t('法規狀態')}
+                      />
+                    </View>
+
                     <WsPaddingContainer
                       padding={0}
                       style={{
-                        marginTop: 8,
+                        marginTop: 16,
                       }}>
                       {id && (
                         <WsState
@@ -587,27 +835,6 @@ const ActShow = ({ navigation, route }) => {
                       </WsPaddingContainer>
                     )
                   }
-
-                  {act.act_type &&
-                    act.act_type.name && (
-                      <WsPaddingContainer
-                        padding={0}
-                        style={{
-                          padding: 16,
-                          backgroundColor: $color.white,
-                          marginTop: 8
-                        }}>
-                        <WsInfo
-                          style={{
-                            flexDirection: 'row',
-                            alignItems: 'center',
-                          }}
-                          type="text"
-                          value={t(act.act_type.name)}
-                          label={t('法規類別')}
-                        />
-                      </WsPaddingContainer>
-                    )}
 
                   {act.last_version &&
                     act.last_version.reference_link && (
@@ -759,31 +986,37 @@ const ActShow = ({ navigation, route }) => {
                                 borderBottomRightRadius: actRelatedTemplateCollapsed ? 0 : 10,
                                 backgroundColor: $color.primary11l
                               }}>
-                              {act.last_version.has_license_template && (
-                                <LlRelatedLicenseTemplateCard001
-                                  acts={act.id}
-                                ></LlRelatedLicenseTemplateCard001>
-                              )}
-                              {act.last_version.has_checklist_template && (
-                                <LlRelatedChecklistTemplateCard001
-                                  acts={act.id}
-                                ></LlRelatedChecklistTemplateCard001>
-                              )}
-                              {act.last_version.has_audit_template && (
-                                <LlRelatedAuditTemplateCard001
-                                  acts={act.id}
-                                ></LlRelatedAuditTemplateCard001>
-                              )}
-                              {act.last_version.has_contractor_license_template && (
-                                <LlRelatedContractorLicenseTemplateCard001
-                                  acts={act.id}
-                                ></LlRelatedContractorLicenseTemplateCard001>
-                              )}
-                              {act.last_version.has_internal_training_template && (
-                                <LlRelatedTrainingTemplateCard001
-                                  acts={act.id}
-                                ></LlRelatedTrainingTemplateCard001>
-                              )}
+                              {act.last_version.has_license_template &&
+                                scopeSubscriptions(currentFactory, 'license') &&
+                                (
+                                  <LlRelatedLicenseTemplateCard001
+                                    acts={act.id}
+                                  ></LlRelatedLicenseTemplateCard001>
+                                )}
+                              {act.last_version.has_checklist_template &&
+                                scopeSubscriptions(currentFactory, 'checklist') && (
+                                  <LlRelatedChecklistTemplateCard001
+                                    acts={act.id}
+                                  ></LlRelatedChecklistTemplateCard001>
+                                )}
+                              {act.last_version.has_audit_template &&
+                                scopeSubscriptions(currentFactory, 'audit') && (
+                                  <LlRelatedAuditTemplateCard001
+                                    acts={act.id}
+                                  ></LlRelatedAuditTemplateCard001>
+                                )}
+                              {act.last_version.has_contractor_license_template &&
+                                scopeSubscriptions(currentFactory, 'contractor_license') && (
+                                  <LlRelatedContractorLicenseTemplateCard001
+                                    acts={act.id}
+                                  ></LlRelatedContractorLicenseTemplateCard001>
+                                )}
+                              {act.last_version.has_internal_training_template &&
+                                scopeSubscriptions(currentFactory, 'internal_training') && (
+                                  <LlRelatedTrainingTemplateCard001
+                                    acts={act.id}
+                                  ></LlRelatedTrainingTemplateCard001>
+                                )}
                             </WsPaddingContainer>
                           )}
 
@@ -837,36 +1070,41 @@ const ActShow = ({ navigation, route }) => {
                               }}
                             >
 
-                              {act.last_version.has_license && (
-                                <LlRelatedLicenseDocs001
-                                  acts={act.id}
-                                ></LlRelatedLicenseDocs001>
-                              )}
+                              {act.last_version.has_license &&
+                                scopeSubscriptions(currentFactory, 'license') && (
+                                  <LlRelatedLicenseDocs001
+                                    acts={act.id}
+                                  ></LlRelatedLicenseDocs001>
+                                )}
 
-                              {act.last_version.has_checklist ? (
+                              {act.last_version.has_checklist &&
+                                scopeSubscriptions(currentFactory, 'checklist') ? (
                                 <LlRelatedChecklistDocs001
                                   acts={act.id}
                                 ></LlRelatedChecklistDocs001>
                               ) : null}
 
-                              {act.last_version.has_audit && (
-                                <LlRelatedAuditDocs001
-                                  acts={act.id}
-                                ></LlRelatedAuditDocs001>
-                              )}
+                              {act.last_version.has_audit &&
+                                scopeSubscriptions(currentFactory, 'audit') && (
+                                  <LlRelatedAuditDocs001
+                                    acts={act.id}
+                                  ></LlRelatedAuditDocs001>
+                                )}
 
-                              {act.last_version.has_contractor_license && (
-                                <LlRelatedContractorLicenseDocs001
-                                  acts={act.id}
-                                >
-                                </LlRelatedContractorLicenseDocs001>
-                              )}
+                              {act.last_version.has_contractor_license &&
+                                scopeSubscriptions(currentFactory, 'contractior_license') && (
+                                  <LlRelatedContractorLicenseDocs001
+                                    acts={act.id}
+                                  >
+                                  </LlRelatedContractorLicenseDocs001>
+                                )}
 
-                              {act.last_version.has_internal_training && (
-                                <LlRelatedTrainingDocs001
-                                  acts={act.id}
-                                ></LlRelatedTrainingDocs001>
-                              )}
+                              {act.last_version.has_internal_training &&
+                                scopeSubscriptions(currentFactory, 'internal_traing') && (
+                                  <LlRelatedTrainingDocs001
+                                    acts={act.id}
+                                  ></LlRelatedTrainingDocs001>
+                                )}
                             </WsPaddingContainer>
                           )}
                         </WsPaddingContainer>
@@ -928,63 +1166,64 @@ const ActShow = ({ navigation, route }) => {
                       </>
                     )}
 
-                  {actVersionRelatedTask && (
-                    <>
-                      <WsPaddingContainer
-                        padding={0}
-                        style={{
-                          backgroundColor: $color.white,
-                          marginTop: 8,
-                        }}>
-                        <LlBtnAct001
+                  {actVersionRelatedTask &&
+                    scopeSubscriptions(currentFactory, 'task') && (
+                      <>
+                        <WsPaddingContainer
+                          padding={0}
                           style={{
-                            margin: 16,
-                            marginBottom: actRelatedTaskCollapsed ? 16 : 0,
-                            borderTopLeftRadius: 10,
-                            borderTopRightRadius: 10,
-                            borderBottomLeftRadius: actRelatedTaskCollapsed ? 10 : 0,
-                            borderBottomRightRadius: actRelatedTaskCollapsed ? 10 : 0,
-                          }}
-                          onPress={() => {
-                            setActRelatedTaskCollapsed(!actRelatedTaskCollapsed)
-                          }}
-                        >
-                          <WsText color={$color.primary3l}>{t('相關任務')}</WsText>
-                          <WsIcon
-                            name={actRelatedTaskCollapsed ? 'md-unfold-more' : 'md-unfold-less'}
-                            size={24}
-                            color={$color.primary3l}
-                          ></WsIcon>
-                        </LlBtnAct001>
-
-                        {!actRelatedTaskCollapsed && (
-                          <WsPaddingContainer
-                            padding={16}
+                            backgroundColor: $color.white,
+                            marginTop: 8,
+                          }}>
+                          <LlBtnAct001
                             style={{
-                              marginHorizontal: 16,
-                              marginBottom: 16,
-                              borderBottomRightRadius: actRelatedTaskCollapsed ? 0 : 10,
-                              borderBottomLeftRadius: actRelatedTaskCollapsed ? 0 : 10,
-                              backgroundColor: $color.primary11l
+                              margin: 16,
+                              marginBottom: actRelatedTaskCollapsed ? 16 : 0,
+                              borderTopLeftRadius: 10,
+                              borderTopRightRadius: 10,
+                              borderBottomLeftRadius: actRelatedTaskCollapsed ? 10 : 0,
+                              borderBottomRightRadius: actRelatedTaskCollapsed ? 10 : 0,
+                            }}
+                            onPress={() => {
+                              setActRelatedTaskCollapsed(!actRelatedTaskCollapsed)
                             }}
                           >
-                            <LlTaskCard002
-                              item={actVersionRelatedTask}
-                              onPress={() => {
-                                navigation.push('RoutesTask', {
-                                  screen: 'TaskShow',
-                                  params: {
-                                    id: actVersionRelatedTask.id
-                                  }
-                                })
-                              }}
-                            />
-                          </WsPaddingContainer>
-                        )}
+                            <WsText color={$color.primary3l}>{t('相關任務')}</WsText>
+                            <WsIcon
+                              name={actRelatedTaskCollapsed ? 'md-unfold-more' : 'md-unfold-less'}
+                              size={24}
+                              color={$color.primary3l}
+                            ></WsIcon>
+                          </LlBtnAct001>
 
-                      </WsPaddingContainer>
-                    </>
-                  )}
+                          {!actRelatedTaskCollapsed && (
+                            <WsPaddingContainer
+                              padding={16}
+                              style={{
+                                marginHorizontal: 16,
+                                marginBottom: 16,
+                                borderBottomRightRadius: actRelatedTaskCollapsed ? 0 : 10,
+                                borderBottomLeftRadius: actRelatedTaskCollapsed ? 0 : 10,
+                                backgroundColor: $color.primary11l
+                              }}
+                            >
+                              <LlTaskCard002
+                                item={actVersionRelatedTask}
+                                onPress={() => {
+                                  navigation.push('RoutesTask', {
+                                    screen: 'TaskShow',
+                                    params: {
+                                      id: actVersionRelatedTask.id
+                                    }
+                                  })
+                                }}
+                              />
+                            </WsPaddingContainer>
+                          )}
+
+                        </WsPaddingContainer>
+                      </>
+                    )}
 
                   {(
                     (act.last_version.has_guidelines &&
@@ -1104,6 +1343,19 @@ const ActShow = ({ navigation, route }) => {
                   }}
                   navigation={navigation}
                   system_subclasses={act.system_subclasses}
+                  onTaskCreatePress={async (articleItem) => {
+                    const _articleVersionId = articleItem?.id
+                    if (canReadTaskTemplate) {
+                      setTaskCreateArticleVersionId(_articleVersionId)
+                      setStateTaskCreateModeModal(true)
+                      return
+                    }
+                    await AsyncStorage.removeItem('TaskCreate')
+                    await $_setStorage(_articleVersionId)
+                    navigation.push('RoutesTask', {
+                      screen: 'TaskCreate'
+                    })
+                  }}
                 />
               )
             }}
@@ -1524,7 +1776,7 @@ const ActShow = ({ navigation, route }) => {
                                 color={$color.black}
                                 style={{}}
                               >
-                                {t('{number}個承攬商進廠紀錄', { number: tagCount.contractor_enter_records_count })}
+                                {t('{number}個承攬商進場記錄', { number: tagCount.contractor_enter_records_count })}
                               </WsText>
                             )}
                             {tagCount?.contractor_licenses_count > 0 && (
@@ -1651,13 +1903,19 @@ const ActShow = ({ navigation, route }) => {
           {act &&
             act.last_version &&
             !act.last_version.task &&
-            (act.last_version.id === pickValue.id) && (
+            (act.last_version.id === pickValue.id) &&
+            scopeSubscriptions(currentFactory, 'task') && (
               <WsGradientButton
                 borderRadius={25}
                 style={{
                   marginBottom: 8,
                 }}
                 onPress={async () => {
+                  if (canReadTaskTemplate) {
+                    setTaskCreateArticleVersionId(undefined)
+                    setStateTaskCreateModeModal(true)
+                    return
+                  }
                   await $_setStorage()
                   navigation.push('RoutesTask', {
                     screen: 'TaskCreate'
@@ -1673,8 +1931,130 @@ const ActShow = ({ navigation, route }) => {
                 )}
               >
                 {t('建立任務')}
-              </WsGradientButton>
+            </WsGradientButton>
+          )}
+
+          <WsModal
+            animationType={'none'}
+            visible={stateTaskCreateModeModal}
+            onBackButtonPress={() => {
+              setStateTaskCreateModeModal(false)
+            }}
+            headerLeftOnPress={() => {
+              setStateTaskCreateModeModal(false)
+            }}
+            title={t('新增任務')}
+          >
+            <TouchableOpacity
+              style={{
+                marginTop: 8,
+                marginHorizontal: 16
+              }}
+              onPress={async () => {
+                setStateTaskCreateModeModal(false)
+                await AsyncStorage.removeItem('TaskCreate')
+                await $_setStorage(taskCreateArticleVersionId)
+                navigation.push('RoutesTask', {
+                  screen: 'TaskCreate'
+                })
+              }}
+            >
+              <WsCard>
+                <WsText>{t('直接建立')}</WsText>
+              </WsCard>
+            </TouchableOpacity>
+            {canReadTaskTemplate && (
+              <TouchableOpacity
+                style={{
+                  marginTop: 8,
+                  marginHorizontal: 16
+                }}
+                onPress={() => {
+                  setStateTaskCreateModeModal(false)
+                  setStateTemplateModal(true)
+                }}
+              >
+                <WsCard>
+                  <WsText>{t('引用公版')}</WsText>
+                </WsCard>
+              </TouchableOpacity>
             )}
+          </WsModal>
+
+          <WsModal
+            animationType={'none'}
+            visible={stateTemplateModal}
+            onBackButtonPress={() => {
+              setStateTemplateModal(false)
+            }}
+            headerLeftOnPress={() => {
+              setStateTemplateModal(false)
+            }}
+            title={t('引用任務公版')}
+          >
+            <WsPageIndex
+              modelName={'task_factory_template'}
+              params={{
+                order_by: 'updated_at',
+                order_way: 'desc',
+                status: 'released'
+              }}
+              filterFields={taskTemplateFilterFields}
+              renderItem={({ item, index }) => (
+                <LlTaskTemplateCard001
+                  testID={`Act-TaskTemplateCard-${index}`}
+                  item={item}
+                  onPress={() => {
+                    $_onSelectTemplateForCreate(item)
+                  }}
+                  createTaskOnPress={() => {
+                    $_onSelectTemplateForCreate(item)
+                  }}
+                  canCreateTask={true}
+                />
+              )}
+              ListFooterComponent={() => (
+                <View
+                  style={{
+                    height: 50
+                  }}
+                />
+              )}
+            />
+          </WsModal>
+
+          <LlTaskTempalteResuePopup001
+            active={stateTemplateReuseModal}
+            onClose={() => {
+              setStateTemplateReuseModal(false)
+            }}
+            templateHasTaker={templateHasTaker}
+            templateHasSubTaskTaker={templateHasSubTaskTaker}
+            includeTaskTaker={includeTaskTaker}
+            includeSubTaskTaker={includeSubTaskTaker}
+            onChangeIncludeTaskTaker={(value) => {
+              includeTaskTakerRef.current = value
+              setIncludeTaskTaker(value)
+            }}
+            onChangeIncludeSubTaskTaker={(value) => {
+              includeSubTaskTakerRef.current = value
+              setIncludeSubTaskTaker(value)
+            }}
+            onConfirm={async () => {
+              if (!pendingTemplate) {
+                return
+              }
+              try {
+                await $_createTaskFromTemplate(pendingTemplate, {
+                  includeSubTaskTaker: includeSubTaskTakerRef.current,
+                  includeTaskTaker: includeTaskTakerRef.current
+                }, taskCreateArticleVersionId)
+                setStateTemplateReuseModal(false)
+              } catch (error) {
+                console.log(error)
+              }
+            }}
+          />
 
           {(act.last_version.id === pickValue.id) && (
             <WsGradientButton

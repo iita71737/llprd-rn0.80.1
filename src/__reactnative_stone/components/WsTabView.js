@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react'
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react'
 import {
   View,
   useWindowDimensions,
@@ -15,6 +15,7 @@ import { TabView, TabBar, SceneMap } from 'react-native-tab-view'
 import { WsIcon, WsText, WsFlex, WsBtn, WsIconBtn } from '@/components'
 import $color from '@/__reactnative_stone/global/color'
 import { useTranslation } from 'react-i18next'
+import { SafeAreaView } from 'react-native-safe-area-context'
 
 const WsTabView = props => {
   const { t, i18n } = useTranslation()
@@ -50,6 +51,12 @@ const WsTabView = props => {
     pointerVisible = false
   } = props
 
+  const formatTabNum = (value) => {
+    const n = Number(value)
+    if (!Number.isFinite(n)) return value
+    return n > 99 ? '99+' : String(n)
+  }
+
   const CustomTabBar = ({ navigationState, jumpTo }) => {
     const { t, i18n } = useTranslation()
     const { routes, index } = navigationState;
@@ -58,6 +65,7 @@ const WsTabView = props => {
       <View
         style={{
           marginTop: 60,
+          // borderWidth:1,
           flexDirection: 'row',
           justifyContent: 'space-between',
         }}>
@@ -163,11 +171,12 @@ const WsTabView = props => {
   const [isMounted, setIsMounted] = React.useState(false)
   const [C_index, C_setIndex] = React.useState(index)
 
-
   // Variable
   const renderScene = useCallback(({ route }) => {
     const itemIndex = items.findIndex(e => e.value == route.key);
-    if (itemIndex === -1) return null;
+    if (itemIndex === -1 || itemIndex !== index) {
+      return null; // 注意返回 null 而不是 undefined，确保返回值的一致性
+    }
     const item = items[itemIndex];
     const _view = itemsViews ? itemsViews[itemIndex].view : item.view;
 
@@ -239,11 +248,17 @@ const WsTabView = props => {
           style={[
             {
               // FIX LIBRARY BUG
-              height: fixedContainerHeight ? fixedContainerHeight : layout && layout.height && Platform.OS === 'ios' ? layout.height - 256 : layout.height * 1.25,
+              height: fixedContainerHeight ? fixedContainerHeight : layout && layout.height && Platform.OS === 'ios' ? layout.height - 256 : layout.height * 1.25, //checklist-issue
+              flex: 1,
+              // backgroundColor:'pink'
             },
             tabStyle
           ]
           }
+          initialLayout={{
+            width: Dimensions.get('window').width,
+          }}
+
           navigationState={{ index, routes }}
           onIndexChange={$event => {
             if ($event == 9223372036854776000) {
@@ -254,10 +269,44 @@ const WsTabView = props => {
             setIndex($event)
           }}
           renderScene={renderScene}
-          initialLayout={{
-            width: Dimensions.get('window').width,
-          }}
           activeColor="yellow"
+          commonOptions={{
+            label: ({ route, labelText, focused, color }) => (
+              <WsFlex style={{ flexDirection: 'row', alignItems: 'center' }}>
+                <WsText style={{ color }} size={textSize}>
+                  {t(labelText ?? route.title)}
+                </WsText>
+
+                {!!route.icon && <WsIcon name={route.icon} style={{ marginLeft: 8 }} />}
+
+                {(typeof route.tabNum === 'number' || typeof route.tabNum === 'string') && (
+                  <WsFlex
+                    justifyContent="center"
+                    style={{
+                      marginLeft: 2,
+                      borderRadius: 12,
+                      backgroundColor: $color.primary,
+                      paddingHorizontal: 4,
+                      minHeight: 24,
+                      minWidth: 24
+                    }}
+                  >
+                    <WsText
+                      color={$color.white}
+                      size={12}
+                      style={{
+                        includeFontPadding: false,
+                        textAlign: 'center',
+                        textAlignVertical: 'center',
+                      }}
+                    >
+                      {route.tabNum}
+                    </WsText>
+                  </WsFlex>
+                )}
+              </WsFlex>
+            ),
+          }}
           renderTabBar={props => {
             const { routes, index } = props.navigationState
             return (
@@ -266,8 +315,9 @@ const WsTabView = props => {
                   <TouchableOpacity
                     style={{
                       position: 'absolute',
-                      left: -8,
+                      left: -4,
                       zIndex: !isAtStart ? 999 : -999,
+                      // borderWidth: 1,
                     }}
                     onPress={() =>
                       scrollViewRef.current.scrollTo({ x: 0, animated: true })
@@ -275,20 +325,14 @@ const WsTabView = props => {
                   >
                     <View
                       style={{
-                        backgroundColor: $color.white,
-                        paddingVertical: PixelRatio.getFontScale() !== 1 ? 24 : 12,
-
-                        // height: 48,               // 固定高度
-                        // justifyContent: 'center', // 垂直置中
-                        // alignItems: 'center',     // 水平置中
-                        // backgroundColor: 'transparent',
-                        // borderRadius: 18,         // 圓角
-                        // marginHorizontal: 4
+                        paddingVertical: fixedTabWidth ? 12 : PixelRatio.getFontScale() !== 1 ? 24 : 12,
                       }}
                     >
                       <WsIcon
                         name={"md-chevron-left"}
                         size={24}
+                        style={{
+                        }}
                       >
                       </WsIcon>
                     </View>
@@ -296,9 +340,7 @@ const WsTabView = props => {
                 )}
                 {TabBarRender ? (
                   <ScrollView
-                    contentContainerStyle={{
-                      // paddingHorizontal: pointerVisible ? 16 : 0 // 根據左右箭頭寬度來設定
-                    }}
+                    contentContainerStyle={{ flexGrow: 1 }}
                     testID="TabBarScrollView"
                     horizontal
                     ref={scrollViewRef}
@@ -322,9 +364,8 @@ const WsTabView = props => {
                       inactiveColor={inactiveColor}
                       activeColor={activeColor}
                       pressColor={$color.primary11l}
-                      scrollEnabled={scrollEnabled}
                       tabStyle={[
-                        isAutoWidth && fixedTabWidth
+                        fixedTabWidth
                           ? {
                             width: fixedTabWidth
                           }
@@ -334,15 +375,7 @@ const WsTabView = props => {
                             }
                             : {
                               width: 'auto',
-                            },
-                        scrollEnabled == false
-                          ? {
-                            // width: width / items.length,
-                            width: 'auto',
-                          }
-                          : {
-                            width: 'auto',
-                          },
+                            }
                       ]}
                       indicatorStyle={{
                         backgroundColor: $color.primary5l
@@ -352,90 +385,49 @@ const WsTabView = props => {
                           backgroundColor: $color.white,
                         }
                       ]}
-                      renderLabel={({ route, focused, color }) => (
-                        <>
-                          <WsFlex
-                            style={{
-                            }}
-                            key={route}>
-                            <WsText
-                              testID={route.title}
-                              style={{
-                                color: color
-                              }}
-                              size={textSize}>
-                              {t(route.title)}
-                            </WsText>
-                            {route.icon && (
-                              <WsIcon
-                                name={route.icon}
-                                style={{
-                                  marginLeft: 8
-                                }}
-                              />
-                            )}
-                            {(typeof route.tabNum == 'number' || typeof route.tabNum == 'string') && (
-                              <WsFlex
-                                justifyContent={'center'}
-                                style={{
-                                  // 你之所以在不同的 fontScale 下会看起来“偏上”，
-                                  // 是因为你把文字的 lineHeight 设成了一个跟字体大小（12pt）有关的值，而这个值会根据系统的 fontScale 拉伸；但是你的容器高度是固定的 24px，两者就不对齐了。
-                                  // 最保险、跨 Android/iOS 都能垂直居中的做法是——不要再给文字本身定高度或 lineHeight，
-                                  // 而是把文字放在一个刚好 24×24 的 View 容器里，容器做 justifyContent: 'center', alignItems: 'center'。文字就会被真正地「包裹」并且居中。
-                                  marginLeft: 4,
-                                  borderRadius: 12,        // 半径 = 宽高/2
-                                  backgroundColor: $color.primary,
-                                  width: 24,
-                                  height: 24,
-                                }}
-                              >
-                                <WsText
-                                  color={$color.white}
-                                  size={12}
-                                  style={{
-                                    includeFontPadding: false, // （Android 专有）去掉默认上下内边距
-                                    textAlign: 'center',
-                                    textAlignVertical: 'center',
-                                  }}>
-                                  {route.tabNum}
-                                </WsText>
-                              </WsFlex>
-                            )}
-                          </WsFlex>
-                        </>
+                      renderTabBar={(props) => (
+                        <TabBar
+                          {...props}
+                          inactiveColor={inactiveColor}
+                          activeColor={activeColor}
+                          pressColor={$color.primary11l}
+                          tabStyle={[/* 你原本的 tabStyle */]}
+                          indicatorStyle={{ backgroundColor: $color.primary5l }}
+                          style={{ backgroundColor: $color.white }}
+                        // ❌ 不要再放 renderLabel
+                        />
                       )}
                     />
                   </ScrollView>
                 ) : (
-                  <CustomTabBar {...props} />
+                  <>
+                    <CustomTabBar {...props} />
+                  </>
                 )}
 
                 {pointerVisible && (
                   <TouchableOpacity
                     testID={'right_pointer'}
-                    style={{
-                      position: 'absolute',
-                      right: -8,
-                      zIndex: !isAtEnd ? 999 : -999,
-                    }}
+                    style={[
+                      {
+                        position: 'absolute',
+                        right: 0,
+                        zIndex: !isAtEnd ? 999 : -999,
+                      },
+                    ]}
                     onPress={() =>
                       scrollViewRef.current.scrollToEnd({ animated: true })
                     }>
                     <View
                       style={{
-                        backgroundColor: $color.white,
-                        paddingVertical: PixelRatio.getFontScale() !== 1 ? 24 : 12,
-                        // height: 48,               // 固定高度
-                        // justifyContent: 'center', // 垂直置中
-                        // alignItems: 'center',     // 水平置中
-                        // backgroundColor: 'transparent',
-                        // borderRadius: 18,         // 圓角
-                        // marginHorizontal: 4
+                        paddingVertical: fixedTabWidth ? 12 : PixelRatio.getFontScale() !== 1 ? 24 : 12,
                       }}
                     >
                       <WsIcon
                         name={"md-chevron-right"}
                         size={24}
+                        style={{
+                        }}
                       >
                       </WsIcon>
                     </View>
@@ -451,9 +443,3 @@ const WsTabView = props => {
 }
 
 export default WsTabView
-
-const styles = StyleSheet.create({
-  scrollView: {
-    flexGrow: 0 // Important to make ScrollView scrollable
-  },
-});

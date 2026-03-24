@@ -22,11 +22,13 @@ import {
   WsStateAlertCard,
   WsInfoTags,
   WsInfoUsers002,
-  WsInfoBelongstomany
+  WsInfoBelongstomany,
+  WsTag
 } from '@/components'
 import moment from 'moment'
 import $color from '@/__reactnative_stone/global/color'
 import { useTranslation } from 'react-i18next'
+import { re } from 'mathjs'
 
 const WsInfo = props => {
   const { width, height } = Dimensions.get('window')
@@ -78,7 +80,14 @@ const WsInfo = props => {
     testID,
     values,
     avatarVisible,
-    textSize = 14
+    textSize = 14,
+    exportAttachmentName,
+    hasFrame,
+    onPressFile,
+    useWebView,
+    labelBtnTextSize = 14,
+    labelBtnIcon,
+    remind
   } = props
 
   // Render
@@ -137,11 +146,50 @@ const WsInfo = props => {
                   testID={`${testID}-編輯`}
                   onPress={labelBtnOnPress}
                 >
-                  <WsText size={14} color={$color.primary}>
+                  <WsText size={labelBtnTextSize} color={$color.primary}>
                     {labelBtnText}
                   </WsText>
                 </TouchableOpacity>
               )}
+              {labelBtnIcon && (
+                <TouchableOpacity
+                  testID={`${testID}-編輯`}
+                  onPress={labelBtnOnPress}
+                  style={{
+                    marginRight: 8
+                  }}
+                >
+                  <WsIcon name={labelBtnIcon} size={32} color={$color.primary}>
+                  </WsIcon>
+                </TouchableOpacity>
+              )}
+            </WsFlex>
+          </TouchableOpacity>
+        )}
+
+        {remind && (
+          <TouchableOpacity
+            disabled={true}
+          >
+            <WsFlex
+              style={[false ? null : { marginTop: 4 }]}
+            >
+              <WsIcon
+                name="md-info-outline"
+                color={$color.danger}
+                style={{
+                  marginRight: 6
+                }}
+                size={18}
+              />
+              <WsText
+                style={{
+                  paddingRight: 16
+                }}
+                size={12}
+                color={$color.danger}>
+                {remind}
+              </WsText>
             </WsFlex>
           </TouchableOpacity>
         )}
@@ -150,7 +198,7 @@ const WsInfo = props => {
           style={{
             marginTop: infoMarginTop,
             marginBottom: infoMarginBottom,
-            marginLeft: style && style.flexDirection == 'row' ? 8 : 0,
+            marginLeft: style && style.flexDirection == 'row' ? 0 : 0, // fix: 260109
             maxWidth: labelWidth ? width * 0.55 : undefined
           }}>
           {icon && (
@@ -193,8 +241,24 @@ const WsInfo = props => {
           {type == 'file' && (
             <WsInfoFile fileName={text} fileType={fileType} value={value} />
           )}
-          {type == 'files' && <WsInfoFiles value={value} />}
-          {type == 'filesAndImages' && <WsInfoFiles value={value} label={label} emptyText={emptyText} />}
+          {type == 'files' && (
+            <WsInfoFiles
+              value={value}
+              onPressFile={onPressFile}
+              useWebView={useWebView}
+            />
+          )}
+          {type == 'filesAndImages' && (
+            <WsInfoFiles
+              value={value}
+              label={label}
+              emptyText={emptyText}
+              exportAttachmentName={exportAttachmentName}
+              hasFrame={hasFrame}
+              onPressFile={onPressFile}
+              useWebView={useWebView}
+            />
+          )}
           {type == 'image' && (
             <WsInfoImage fileName={text} fileType={fileType} value={value} />
           )}
@@ -218,6 +282,7 @@ const WsInfo = props => {
               style={style}
               testID={testID}
               avatarVisible={avatarVisible}
+              fontsize={textSize}
             />
           )}
           {type == 'usersWithTag' && (
@@ -248,6 +313,42 @@ const WsInfo = props => {
           {type == 'card' && <WsStateAlertCard value={value} cardType={cardType} modelId={modelId} values={values} />}
           {type == 'tags' && (
             <WsInfoTags value={value} color={color} style={style} />
+          )}
+          {type == 'modelsSystemClass' && (
+            <WsFlex
+              flexWrap={'wrap'}
+              style={{
+                marginRight: 16,
+                flex: 1
+              }}
+            >
+              {Array.isArray(value) && value.length > 0 ? (
+                value.map((systemSubclass, systemSubclassIndex) => (
+                  <WsTag
+                    img={systemSubclass?.icon}
+                    key={`${systemSubclass?.id || systemSubclassIndex}`}
+                    style={{
+                      marginTop: 4,
+                      marginRight: 8
+                    }}
+                  >
+                    {t(systemSubclass?.name)}
+                  </WsTag>
+                ))
+              ) : (
+                <WsInfoText
+                  testID={testID}
+                  style={style}
+                  fontWeight={400}
+                  textSize={textSize}
+                  textColor={textColor}
+                  label={label}
+                  emptyText={emptyText}
+                >
+                  {emptyText ? t(emptyText) : ''}
+                </WsInfoText>
+              )}
+            </WsFlex>
           )}
           {type == 'belongstomany' && (
             <WsInfoBelongstomany

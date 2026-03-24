@@ -53,7 +53,6 @@ import LlToggleTabBar001 from '@/components/LlToggleTabBar001'
 import moment from 'moment'
 import $color from '@/__reactnative_stone/global/color'
 import { useTranslation } from 'react-i18next'
-import { WebView } from 'react-native-webview'
 import AsyncStorage from '@react-native-community/async-storage'
 import { useRoute } from '@react-navigation/native'
 import S_GuidelineArticleVersionAdmin from '@/services/api/v1/guideline_article_version_admin'
@@ -76,6 +75,7 @@ const LlGuidelineArticleEditCard001 = props => {
     onPressEdit,
     onPressCreateVersion,
     onPressDelete,
+    onPressTaskCreate,
     guideline,
     guidelineVersion,
     pickValue
@@ -279,7 +279,12 @@ const LlGuidelineArticleEditCard001 = props => {
                   name="ll-nav-assignment-filled"
                   size={24}
                   style={{ marginRight: 8 }}
-                  onPress={() => {
+                  onPress={async () => {
+                    if (onPressTaskCreate) {
+                      console.log(item,'itemitemitem')
+                      onPressTaskCreate(item)
+                      return
+                    }
                     $_setStorage()
                   }}
                 />

@@ -12,9 +12,12 @@ import axios from 'axios'
 import factory from '@/services/api/v1/factory'
 import S_url from '@/__reactnative_stone/services/app/url'
 import RNBlobUtil from 'react-native-blob-util'
+import { WsState } from 'components'
+import { useTranslation } from 'react-i18next'
 
 const WsStateFileItem = props => {
   const { width, height } = Dimensions.get('window')
+  const { t } = useTranslation()
 
   // Props
   const {
@@ -31,8 +34,14 @@ const WsStateFileItem = props => {
     fileExtension,
     uploadSuffix,
     uploadToFileStore = false,
-    testID
+    testID,
+    orderMode = 'default',
+    onDragPressIn,
+    itemIndex,
+    onItemChange,
+    exportAttachmentName,
   } = props
+
 
   // Redux
   const currentFactory = useSelector(state => state.data.currentFactory)
@@ -43,7 +52,9 @@ const WsStateFileItem = props => {
   // Function
   const $_getFileName = () => {
     if (typeof value === 'string') {
-      const _value = decodeURI(S_url.getFileName(value))
+      // const _value = decodeURI(S_url.getFileName(value))
+      const _value = S_url.getFileName(value)
+      // console.log(_value, '_value B')
       return _value
     } else if (typeof value === 'object') {
       if (Array.isArray(value)) {
@@ -67,6 +78,7 @@ const WsStateFileItem = props => {
       return lazyUri
     }
   }
+
   const getFileExtensionFromUrl = (url) => {
     const path = url.split('?')[0]; // 去除 URL 中的查詢參數
     const segments = path.split('/'); // 分割 URL
@@ -75,28 +87,8 @@ const WsStateFileItem = props => {
     return extension;
   };
 
-  // helper
-  const getUploadablePath = async (lazyUri) => {
-    if (!lazyUri) return null;
-    try {
-      if (Platform.OS === 'android' && lazyUri.startsWith('content://')) {
-        const stat = await RNBlobUtil.fs.stat(lazyUri);
-        return stat.path; // ✅ 真實路徑
-      } else if (Platform.OS === 'android' && lazyUri.startsWith('file://')) {
-        return lazyUri.replace('file://', '');
-      } else if (Platform.OS === 'ios') {
-        return decodeURIComponent(lazyUri.replace('file://', ''));
-      } else {
-        return lazyUri;
-      }
-    } catch (e) {
-      console.error('getUploadablePath failed:', e);
-      return null;
-    }
-  };
 
   const $_uploadStart = async () => {
-    console.log(lazyUri, '$_uploadStart--');
     // 先取得實體路徑
     if (!uploadToFileStore) {
       let uri = Platform.OS === 'android'
@@ -105,10 +97,11 @@ const WsStateFileItem = props => {
 
       const token = await S_Keychain.getToken();
       const _uploadUrl = uploadUrl && uploadSuffix
-        ? `${uploadUrl}/${encodeURI(fileName)}?${uploadSuffix}`
-        : `${uploadUrl}/${encodeURI(fileName)}`;
 
-      console.log(uri, 'uri');
+        ? `${uploadUrl}/${encodeURIComponent(fileName)}?${uploadSuffix}`
+        : `${uploadUrl}/${encodeURIComponent(fileName)}`;
+
+      console.log(`${endpoint}/${_uploadUrl}`, '_uploadUrl status A')
 
       try {
         const res = await RNBlobUtil.fetch(
@@ -121,20 +114,24 @@ const WsStateFileItem = props => {
         );
         let status = res.info().status;
         if (status === 200) {
+          console.log('state A1')
           let json = res.json();
           onUploadComplete(json.signed_url);
         } else if (status === 201) {
+          console.log('state A2')
           // 230816 新上传方式
           let json = res.json();
           onUploadComplete(json.data.source_url, json.data.last_version.id);
         } else {
+          console.log(uri, 'state A3')
           throw new Error(`Upload failed with status: ${status}`);
         }
       } catch (err) {
-        console.log(err.message, 'error');
+        console.log(err.message, 'state A4 error');
         onUploadComplete(uri);
       }
     } else {
+      console.log('status B')
       let uri = Platform.OS === 'android'
         ? lazyUri
         : decodeURIComponent(lazyUri.replace('file://', '').replace('file://', ''));
@@ -144,7 +141,11 @@ const WsStateFileItem = props => {
         factory: currentFactory.id
       }
       const queryString = new URLSearchParams(_params).toString();
-      const _uploadUrl = `general_file/${encodeURI(fileName)}?${queryString}`
+      console.log(fileName, 'fileName AAA')
+      const _uploadUrl = `general_file/${encodeURIComponent(fileName)}?${queryString}` // 260123-filepath-issue
+
+      console.log(_uploadUrl, '_uploadUrl status B')
+
       try {
         const res = await RNBlobUtil.fetch(
           'PUT',
@@ -154,8 +155,11 @@ const WsStateFileItem = props => {
           },
           RNBlobUtil.wrap(uri)
         );
+        console.log(res.json(), 'res.json()---')
+
         let status = res.info().status;
         if (status === 200 && modelName) {
+          console.log('status B1')
           let json = res.json();
           const _params = {
             name: fileName,
@@ -164,8 +168,10 @@ const WsStateFileItem = props => {
             factory: currentFactory.id,
             module: modelName
           }
+          console.log(_params, 'storeSystem_params')
           try {
             const _storeSystem = await S_File.storeSystem({ params: _params })
+            console.log(_storeSystem?.source_url, '_storeSystem.source_url')
             const _formattedPostData = {
               file: {
                 id: _storeSystem.id,
@@ -183,6 +189,7 @@ const WsStateFileItem = props => {
             console.error(e);
           }
         } else if (status === 201 && modelName) {
+          console.log('status B2')
           // 230816 新上传方式
           let json = res.json();
           const _params = {
@@ -211,13 +218,16 @@ const WsStateFileItem = props => {
             console.error(e);
           }
         } else if (status === 200 && !modelName) {
+          console.log('status B3')
           let json = res.json();
           onUploadComplete(json.signed_url)
         } else {
+          console.log('status B4')
           throw new Error(`Upload failed with status: ${status}`);
         }
       } catch (err) {
         console.log(err.message, 'error');
+        console.log(uri, 'onUploadComplete(uri)')
         onUploadComplete(uri);
       }
     }
@@ -230,9 +240,49 @@ const WsStateFileItem = props => {
     }
   }, [needUpload])
 
+  const exportName = value?.export_attachment_name ?? $_getFileName()
+  const exportAttachmentValue =
+    typeof value?.export_attachment_name_enabled === 'boolean'
+      ? value?.export_attachment_name_enabled
+      : exportAttachmentName ?? false
+
   // Render
   return (
     <>
+      {
+        modelName === 'meeting' &&
+        orderMode !== 'sort' &&
+        exportAttachmentName && (
+          <>
+            <WsState
+              style={
+                [
+                  { marginBottom: 8, marginTop: itemIndex === 0 ? 0 : 16 }
+                ]
+              }
+              type="checkbox"
+              label={t('是否匯出附件名稱')}
+              value={exportAttachmentValue}
+              onChange={$event => {
+                onItemChange?.({ export_attachment_name_enabled: $event })
+              }}
+            />
+            <WsState
+              style={
+                [
+                  { marginBottom: 8 }
+                ]
+              }
+              type="text"
+              label={t('匯出​附件​名​稱')}
+              value={exportName}
+              editable={!!exportAttachmentValue}
+              onChange={(text) => {
+                onItemChange?.({ export_attachment_name: text })
+              }}
+            />
+          </>
+        )}
       <WsFlex>
         {needUpload && (
           <View
@@ -266,21 +316,37 @@ const WsStateFileItem = props => {
           >
             <WsInfoFile
               testID={testID}
-              fileName={$_getFileName()}
+              fileName={exportName ? exportName : $_getFileName()}
               fileType={fileType ? fileType : fileExtension ? fileExtension : null}
               value={$_getSource()}
               disabled={
                 $_getSource().file?.source_url === null && $_getSource().file?.name !== 'invalid scope' ? true : false
               }
             />
-            <TouchableOpacity onPress={onRemove} testID={'ws-outline-delete'}>
-              <WsIconCircle
-                name="ws-outline-delete"
-                size={20}
-                color={$color.white}
-                backgroundColor={$color.danger}
-              />
-            </TouchableOpacity>
+            {orderMode === 'sort' ? (
+              <Pressable
+                disabled={!onDragPressIn}
+                onPressIn={onDragPressIn}
+                onLongPress={onDragPressIn}
+                hitSlop={8}
+              >
+                <WsIconCircle
+                  name="ws-outline-drag-horizontal"
+                  size={20}
+                  color={$color.white}
+                  backgroundColor={$color.gray}
+                />
+              </Pressable>
+            ) : (
+              <TouchableOpacity onPress={onRemove} testID={'ws-outline-delete'}>
+                <WsIconCircle
+                  name="ws-outline-delete"
+                  size={20}
+                  color={$color.white}
+                  backgroundColor={$color.danger}
+                />
+              </TouchableOpacity>
+            )}
           </View>
         )}
       </WsFlex>

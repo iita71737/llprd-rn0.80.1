@@ -1,5 +1,5 @@
 import React from 'react'
-import { View, Platform } from 'react-native'
+import { View, Platform, useWindowDimensions, TouchableOpacity } from 'react-native'
 import { WsFlex, WsText, WsIconBtn } from '@/components'
 import $color from '@/__reactnative_stone/global/color'
 import layouts from '@/__reactnative_stone/global/layout'
@@ -7,15 +7,17 @@ import { useNavigation } from '@react-navigation/native'
 
 const WsHeader = props => {
   const navigation = useNavigation()
+  const { width, height } = useWindowDimensions()
   const { windowWidth, windowHeight } = layouts
+
   // Props
   const {
-    height = Platform.OS == 'ios' ? 56 : 56,
     title,
     iconRight,
     iconLeft,
     leftOnPress,
     rightOnPress,
+    btnTextRight,
     hideLeftBtn = false
   } = props
 
@@ -42,56 +44,56 @@ const WsHeader = props => {
       <View
         style={{
           backgroundColor: $color.primary,
-          width: windowWidth,
-          height: height,
-          padding: 16,
+          width: width,
+          paddingHorizontal: 16,
+          paddingBottom: 8,
         }}>
         <WsFlex>
+
+          {!hideLeftBtn && (
+            <WsIconBtn
+              testID={iconLeft ? '' : 'backButton'}
+              name={iconLeft ? iconLeft : 'md-chevron-left'}
+              color={$color.white}
+              size={24}
+              padding={0}
+              onPress={leftOnPress ? leftOnPress : $_leftOnPress}
+            />
+          )}
+
           <View
             style={{
-              width: 24,
+              flex: 1,
+              alignItems: 'center'
             }}>
-            {!hideLeftBtn && (
-              <WsIconBtn
-                testID={iconLeft ? '' : 'backButton'}
-                name={iconLeft ? iconLeft : 'md-chevron-left'}
-                color={$color.white}
-                size={28}
-                padding={0}
-                onPress={leftOnPress ? leftOnPress : $_leftOnPress}
-              />
-            )}
+            <WsText color={$color.white} size={18}>
+              {title}
+            </WsText>
+
           </View>
 
           <View
             style={{
-              flex: 1
+              minWidth: 24,
+              alignItems: 'flex-end'
             }}>
-            <WsFlex
-              justifyContent="center"
-              style={{
-                // flex: 1, //230808
-                height: 40
-              }}>
-              <WsText color={$color.white} size={18}>
-                {title}
-              </WsText>
-            </WsFlex>
-          </View>
-
-          <View
-            style={{
-              width: 24
-            }}>
-            {iconRight && (
-              <WsIconBtn
-                testID={iconRight}
-                name={iconRight}
-                color={$color.white}
-                onPress={rightOnPress}
-                padding={0}
-                size={24}
-              />
+            {btnTextRight ? (
+              <TouchableOpacity onPress={rightOnPress}>
+                <WsText color={$color.white} size={14} fontWeight="400">
+                  {btnTextRight}
+                </WsText>
+              </TouchableOpacity>
+            ) : (
+              iconRight && (
+                <WsIconBtn
+                  testID={iconRight}
+                  name={iconRight}
+                  color={$color.white}
+                  onPress={rightOnPress}
+                  padding={0}
+                  size={24}
+                />
+              )
             )}
           </View>
         </WsFlex>

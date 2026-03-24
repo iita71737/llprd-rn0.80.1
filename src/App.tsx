@@ -29,14 +29,13 @@ import {
   WsGlobalOfflineAlert,
   WsPopup,
   WsGradientButton,
-  WsFlex
+  WsFlex,
+  WsStatusBar
 } from '@/components'
-import moment from 'moment-timezone';
 import $color from '@/__reactnative_stone/global/color'
 import { useTranslation } from 'react-i18next'
-import { addEventListener, useNetInfo } from "@react-native-community/netinfo";
 import base from '@/__reactnative_stone/services/wasaapi/v1/__base'
-import * as Sentry from '@sentry/react-native'
+
 import { checkForUpdate } from '@/__reactnative_stone/global/checkForUpdate'
 import S_Auth from '@/__reactnative_stone/services/app/auth'
 import semver from "semver";
@@ -49,28 +48,18 @@ import SpInAppUpdates, {
 import BootSplash from "react-native-bootsplash";
 import VersionCheck from 'react-native-version-check';
 G_i18n.i18nInit()
-
 if (!__DEV__) {
   LogBox.ignoreAllLogs(true);
-  Sentry.init({
-    dsn: Config.SENTRY_DSN,
-    // Set tracesSampleRate to 1.0 to capture 100%
-    // of transactions for performance monitoring.
-    // We recommend adjusting this value in production
-    tracesSampleRate: 1.0,
-  });
 } else {
   LogBox.ignoreAllLogs(true);
-  // Sentry.init({
-  //   dsn: Config.SENTRY_DSN,
-  //   tracesSampleRate: 1.0,
-  // });
 }
-import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { Provider as PaperProvider } from 'react-native-paper';
+import { CopilotProvider } from 'react-native-copilot';
+import 'react-native-gesture-handler';
 
 function App(): JSX.Element {
   const { t, i18n } = useTranslation()
-  const info = useNetInfo()
   const { width, height } = Dimensions.get('window')
   const IOS_MARKETING_VERSION: string = DeviceInfo.getVersion();
   const IOS_CURRENT_PROJECT_VERSION: string = DeviceInfo.getBuildNumber();
@@ -79,11 +68,6 @@ function App(): JSX.Element {
   const [isLoading, setIsLoading] = React.useState(true)
   const [des, setDes] = React.useState(false)
   const [downloadProgress, setDownloadProgress] = React.useState(0);
-
-  // helper 
-  const isLower = (buildNumber: string, targetVersion: string): boolean => {
-    return semver.lt(buildNumber, targetVersion); // 大於或等於則返回 true
-  };
 
   const $_init = async () => {
     try {
@@ -206,104 +190,96 @@ function App(): JSX.Element {
 
   return (
     <>
-      <SafeAreaProvider>
-        <SafeAreaView style={{ flex: 1 }} edges={['top', 'bottom']}>
-
-          <WsPopup
-            active={stopUsingAlertVisible}
-            onClose={() => {
-            }}>
-            <View
+      <WsPopup
+        active={stopUsingAlertVisible}
+        onClose={() => {
+        }}>
+        <View
+          style={{
+            width: width * 0.9,
+            height: 256,
+            backgroundColor: $color.white,
+            borderRadius: 10,
+            zIndex: 1000,
+          }}>
+          <WsText
+            size={24}
+            color={$color.black}
+            style={{
+              padding: 16
+            }}
+          >{t('版本訊息')}
+          </WsText>
+          <WsText
+            size={18}
+            color={$color.black}
+            style={{
+              paddingHorizontal: 16
+            }}
+          >{t('已有新版本，請更新最新版本後使用。')}
+          </WsText>
+          <WsFlex
+            style={{
+              position: 'absolute',
+              right: 16,
+              bottom: 16,
+            }}
+          >
+            <WsGradientButton
               style={{
-                width: width * 0.9,
-                height: 256,
-                backgroundColor: $color.white,
-                borderRadius: 10,
-                zIndex: 1000,
-              }}>
-              <WsText
-                size={24}
-                color={$color.black}
-                style={{
-                  padding: 16
-                }}
-              >{t('版本訊息')}
-              </WsText>
-              <WsText
-                size={18}
-                color={$color.black}
-                style={{
-                  paddingHorizontal: 16
-                }}
-              >{t('已有新版本，請更新最新版本後使用。')}
-              </WsText>
-              <WsFlex
-                style={{
-                  position: 'absolute',
-                  right: 16,
-                  bottom: 16,
-                }}
-              >
-                <WsGradientButton
-                  style={{
-                    width: 108,
-                  }}
-                  onPress={async () => {
-                    await checkForUpdate()
-                  }}>
-                  {t('檢查更新')}
-                </WsGradientButton>
-              </WsFlex>
-            </View>
-          </WsPopup>
-
-          {isLoading && (
-            <View
-              style={{
-                flex: 1,
-                justifyContent: "center",
-                alignItems: 'center',
-                padding: 10,
-                position: 'absolute',
-                width: '100%',
-                height: '100%',
-                top: 0,
-                left: 0,
-                zIndex: 100,
-                backgroundColor: $color.black
+                width: 108,
               }}
-            >
-              <WsLoading
-                style={{
-                  zIndex: 2
-                }}
-              />
-              <WsDes
-                style={{
-                  marginTop: 100
-                }}
-              >{des} {downloadProgress}%</WsDes>
-            </View>
-          )}
+              onPress={async () => {
+                await checkForUpdate()
+              }}>
+              {t('檢查更新')}
+            </WsGradientButton>
+          </WsFlex>
+        </View>
+      </WsPopup>
 
-          {isLoading === false && (
-            <Provider store={store}>
-              {Config.ENV === 'development' && (
-                <WsGlobalOfflineAlert></WsGlobalOfflineAlert>
-              )}
-              <WsSnackBar></WsSnackBar>
-              <RoutesMain />
-            </Provider>
-          )}
+      {isLoading && (
+        <View
+          style={{
+            flex: 1,
+            justifyContent: "center",
+            alignItems: 'center',
+            padding: 10,
+            position: 'absolute',
+            width: '100%',
+            height: '100%',
+            top: 0,
+            left: 0,
+            zIndex: 100,
+            backgroundColor: $color.black
+          }}
+        >
+          <WsLoading
+            style={{
+              zIndex: 2
+            }}
+          />
+          <WsDes
+            style={{
+              marginTop: 100
+            }}
+          >{des} {downloadProgress}%</WsDes>
+        </View>
+      )}
 
-        </SafeAreaView>
-      </SafeAreaProvider>
+      <GestureHandlerRootView style={{ flex: 1 }}>
+        <Provider store={store}>
+          <CopilotProvider>
+            <PaperProvider>
+              {Config.ENV === 'development' && <WsGlobalOfflineAlert />}
+              <WsSnackBar />
+              {isLoading ? null : <RoutesMain />}
+            </PaperProvider>
+          </CopilotProvider>
+        </Provider>
+      </GestureHandlerRootView>
     </>
   )
 }
 
-// export default codePush({
-//   checkFrequency: codePush.CheckFrequency.MANUAL,
-// })(Sentry.wrap(App));
-
-export default Sentry.wrap(App);
+export default App;

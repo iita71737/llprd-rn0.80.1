@@ -122,6 +122,7 @@ const Introduction = ({ navigation, route }) => {
         setLoading(false)
       }
     } catch (e) {
+      // 251103
       Alert.alert(t('伺服器忙碌中，請稍候再試'))
       navigation.goBack()
       console.error(e, 'e');

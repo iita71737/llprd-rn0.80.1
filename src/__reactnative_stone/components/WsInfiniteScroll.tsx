@@ -17,7 +17,7 @@ import {
 } from '@/components'
 import S_Keychain from '@/__reactnative_stone/services/app/keychain'
 import axios from 'axios'
-// import { Tabs } from 'react-native-collapsible-tab-view'
+
 import {
   BottomSheetFlatList,
 } from '@gorhom/bottom-sheet';
@@ -73,9 +73,11 @@ const WsInfiniteScroll = React.forwardRef((props, ref) => {
     listBottomPaddingVisible = true,
     hasFooterBtn = false,
     shouldHandleScroll = true,
+    TARGET_INDEX_HIDE,
   } = props
 
   const flatListRef = React.useRef(null);
+  const isFetchedRef = useRef<boolean>(false) // 標記是否成功抓完資料
 
   // Ref Methods
   React.useImperativeHandle(ref, () => ({
@@ -100,6 +102,8 @@ const WsInfiniteScroll = React.forwardRef((props, ref) => {
   const [models, setModels] = React.useState([])
   const [currentPage, setCurrentPage] = React.useState(0)
   const [lastPage, setLastPage] = React.useState(100)
+  const [metaTotal, setMetaTotal] = React.useState(0)
+  const metaTotalRef = useRef(0)
   const [isRefreshing, setIsRefreshing] = React.useState(false)
   const [isFinalRound, setIsFinalRound] = React.useState(false)
   const [isReseting, setIsReseting] = React.useState(false)
@@ -177,6 +181,10 @@ const WsInfiniteScroll = React.forwardRef((props, ref) => {
       } else if (mode == 'page') {
         if (hasMeta) {
           if (res.meta && res.meta[lastPageKey] !== undefined && res.meta[currentPageKey] !== undefined) {
+            const nextTotal = Number(res?.meta?.total)
+            if (Number.isFinite(nextTotal)) {
+              setMetaTotal(nextTotal)
+            }
             setLastPage(res.meta[lastPageKey])
             setCurrentPage(parseInt(res.meta[currentPageKey]))
           } else {
@@ -201,6 +209,7 @@ const WsInfiniteScroll = React.forwardRef((props, ref) => {
         }
       })
       setModels([...models, ..._models])
+      isFetchedRef.current = true // 資料抓完設為 true
     } catch (error) {
       console.error(error);
       setHasError(true)
@@ -335,15 +344,29 @@ const WsInfiniteScroll = React.forwardRef((props, ref) => {
   React.useEffect(() => {
     modelsRef.current = models;
   }, [models]);
+  React.useEffect(() => {
+    metaTotalRef.current = metaTotal
+  }, [metaTotal]);
 
   // 定義 viewability callback 的回呼函式
   const onViewableItemsChanged = useRef(({ viewableItems }) => {
     if (!modelsRef.current || modelsRef.current.length === 0) return;
-    const lastIndex = modelsRef.current.length - 1;
-    // 檢查是否有 viewableItems 中的 item.index === lastIndex
-    if (viewableItems.some(item => item.index === lastIndex) && (currentPage == lastPage)) {
-      // console.log("使用者已經看到最後一筆資料");
-      setBottomIconVisible(false)
+    const indices = viewableItems
+      .map(item => item?.index)
+      .filter(index => typeof index === 'number') as number[]
+    if (indices.length === 0) return
+    const maxIndex = Math.max(...indices)
+
+    if (hasMeta) {
+      const currentTotal = metaTotalRef.current
+      if (currentTotal > 0) {
+        setBottomIconVisible(maxIndex !== currentTotal - 1)
+      }
+      return
+    }
+
+    if (TARGET_INDEX_HIDE !== undefined && TARGET_INDEX_HIDE !== null) {
+      setBottomIconVisible(maxIndex <= TARGET_INDEX_HIDE)
     }
   }).current;
 
@@ -380,7 +403,6 @@ const WsInfiniteScroll = React.forwardRef((props, ref) => {
     // first
     const timeout = setTimeout(() => {
       setIsReady(true)
-      $_fetchModels()
     }, 100)
     return () => clearTimeout(timeout);
   }, [])
@@ -398,11 +420,16 @@ const WsInfiniteScroll = React.forwardRef((props, ref) => {
     useCallback(() => {
       const controller = new AbortController();
       controllerRef.current = controller;
+      isFetchedRef.current = false
       $_fetchModels() // 250725-testFetch-when-goBack
 
       return () => {
-        controller.abort(); // 取消API请求
-        console.log('aborted');
+        if (!isFetchedRef.current) {
+          controller.abort()
+          console.log('Aborted')
+        } else {
+          console.log('No need to abort')
+        }
       };
     }, [])
   );
@@ -436,7 +463,7 @@ const WsInfiniteScroll = React.forwardRef((props, ref) => {
 
   const memoizedHeader = useMemo(() => {
     return <HeaderWrapper models={models} />
-  }, [models]);
+  }, [models, ListHeaderComponent]);
 
   // Render
   return (
@@ -483,8 +510,6 @@ const WsInfiniteScroll = React.forwardRef((props, ref) => {
         }}
         onRefresh={$_onRefresh}
         refreshing={isRefreshing}
-        // ListHeaderComponent 需要的是一個 React Component，不是 JSX。
-        // 如果你寫 <ListHeaderComponent={ <View>...</View> } /> 就會報錯，因為你傳的是一個 element，而不是 component。
         ListHeaderComponent={memoizedHeader}
         stickyHeaderIndices={stickyHeaderIndices}
         onEndReached={$_onEndReached}
@@ -506,12 +531,10 @@ const WsInfiniteScroll = React.forwardRef((props, ref) => {
                 <View
                   style={{
                     padding: 12,
-                    // paddingBottom: 50,
                     paddingBottom: listBottomPaddingVisible ? 100 : undefined,
                     alignItems: "center",
                   }}
                 >
-                  {/* <WsText testID={'沒有更多了'} size={12}>沒有更多了</WsText> */}
                 </View>
               )}
             {
@@ -555,7 +578,7 @@ const WsInfiniteScroll = React.forwardRef((props, ref) => {
       {models &&
         models.length > 0 &&
         bottomIconVisible &&
-        (currentPage != lastPage) &&
+        // (currentPage != lastPage) &&
         (
           <View
             style={{

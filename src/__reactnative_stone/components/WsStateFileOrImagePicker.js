@@ -31,8 +31,6 @@ import S_Keychain from '@/__reactnative_stone/services/app/keychain'
 
 import * as ImagePicker from 'react-native-image-picker'
 import { useTranslation } from 'react-i18next'
-// import DocumentPicker from 'react-native-document-picker'
-// import DocumentPicker from '@react-native-documents/picker'
 import { pick, types } from '@react-native-documents/picker'
 import { launchImageLibrary } from 'react-native-image-picker'
 import { PermissionsAndroid } from 'react-native'
@@ -40,7 +38,6 @@ import { Image, Video } from 'react-native-compressor';
 import RNFS from 'react-native-fs'
 import { Camera, useCameraDevice } from 'react-native-vision-camera'
 import { useNavigation } from '@react-navigation/native'
-import Modal from 'react-native-modal'
 import { CameraRoll } from '@react-native-camera-roll/camera-roll'
 import HeicConverter from 'react-native-heic-converter'
 import RNBlobUtil from 'react-native-blob-util';
@@ -59,6 +56,80 @@ const WsStateFileOrImagePicker = props => {
     testID,
     limitFileExtension
   } = props
+
+  const imageExtensions = new Set([
+    'jpg',
+    'jpeg',
+    'png',
+    'gif',
+    'bmp',
+    'webp',
+    'heic',
+    'heif',
+    'tiff'
+  ])
+  const videoExtensions = new Set([
+    'mp4',
+    'mov',
+    'wmv',
+    'avi',
+    'flv',
+    'mkv',
+    'webm',
+    'mpeg',
+    'mpg',
+    'm4v',
+    '3gp',
+    '3g2'
+  ])
+  const mimeTypeMap = {
+    pdf: types.pdf,
+    doc: types.doc,
+    docx: types.docx,
+    xls: types.xls,
+    xlsx: types.xlsx,
+    ppt: types.ppt,
+    pptx: types.pptx,
+    csv: types.csv,
+    txt: types.plainText
+  }
+
+  const $_normalizeExtensions = (extensions) => {
+    if (Array.isArray(extensions)) {
+      return extensions
+        .map(ext => `${ext}`.replace('.', '').trim().toLowerCase())
+        .filter(Boolean)
+    }
+    if (typeof extensions === 'string') {
+      return extensions
+        .split(',')
+        .map(ext => ext.replace('.', '').trim().toLowerCase())
+        .filter(Boolean)
+    }
+    return []
+  }
+
+  const $_buildPickTypes = (extensions) => {
+    if (!extensions || extensions.length === 0) return undefined
+    const hasImage = extensions.some(ext => imageExtensions.has(ext))
+    const hasVideo = extensions.some(ext => videoExtensions.has(ext))
+    const onlyImage = extensions.every(ext => imageExtensions.has(ext))
+    const onlyVideo = extensions.every(ext => videoExtensions.has(ext))
+
+    if (onlyImage) return [types.images]
+    if (onlyVideo) return [types.video]
+    if (hasImage || hasVideo) {
+      return [
+        ...(hasImage ? [types.images] : []),
+        ...(hasVideo ? [types.video] : [])
+      ]
+    }
+
+    const mapped = extensions
+      .map(ext => mimeTypeMap[ext])
+      .filter(Boolean)
+    return mapped.length > 0 ? mapped : [types.allFiles]
+  }
 
   // States
   const [visible, setVisible] = useState(true)
@@ -355,18 +426,17 @@ const WsStateFileOrImagePicker = props => {
   // Browse Files
   const $_onBrowsePress = async () => {
     try {
-      console.log('222222-2222');
-      const response = await pick({})
-      console.log(response,'response---');
+      const normalizedExtensions = $_normalizeExtensions(limitFileExtension)
+      const pickTypes = $_buildPickTypes(normalizedExtensions)
+      const response = await pick(pickTypes ? { type: pickTypes } : {})
       const file = response[0]
+      console.log(file,'original picker file')
       const ext = file.name?.split('.').pop()?.toLowerCase()
       let uri = file.uri
       let fileName = file.name
 
       // Android spec
       const localFilePath = await copyContentUriToFile(uri, fileName);
-      console.log(localFilePath, 'localFilePath');
-      console.log(fileName, 'fileName');
 
       // ✅ 若為 HEIC，進行轉檔並修改副檔名
       if (ext === 'heic') {
@@ -395,10 +465,15 @@ const WsStateFileOrImagePicker = props => {
       })
       setVisible(false)
     } catch (err) {
-      if (DocumentPicker.isCancel(err)) {
-        console.log(err)
+      // Android 有 code；iOS 可能只有 message
+      const isCancel =
+        err?.code === 'DOCUMENT_PICKER_CANCELED' ||
+        err?.message?.includes('user canceled') ||
+        err?.message?.includes('The operation was cancelled')
+      if (isCancel) {
+        console.log('✅ 使用者取消選擇')
       } else {
-        throw err
+        console.error('❌ 發生其他錯誤:', err)
       }
     }
   }

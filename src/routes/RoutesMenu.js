@@ -8,8 +8,6 @@ import ViewFactoryAndOrganization from '@/views/FactoryAndOrganization'
 import ViewMyAccountSetting from '@/views/MyAccountSettings'
 import ViewSettingLanguage from '@/views/SettingLanguage'
 import ViewSettingTranslation from '@/views/SettingTranslation'
-import ViewBroadCast from '@/views/BroadCast/Index'
-import ViewBroadCastShow from '@/views/BroadCast/Show'
 import ViewFeedBack from '@/views/FeedBack'
 import RoutesSetting from '@/routes/RoutesSetting'
 import RoutesCheckList from '@/routes/RoutesCheckList'
@@ -81,7 +79,7 @@ const RoutesMenu = () => {
             <>
               <WsFlex
                 style={{
-                  marginRight: 4
+                  marginRight: 4,
                 }}>
                 <WsIconBtn
                   name="qr_code_scanner_FILL0_wght400_GRAD0_opsz24"
@@ -107,27 +105,29 @@ const RoutesMenu = () => {
                     }
                   }}
                 />
-                <LlSOSBtn001
-                  onPress={(e) => {
-                    if (!scopePermission('sos-create', currentUserScope)) {
-                      Alert.alert(
-                        t('您無此單位內相關權限，請聯絡系統管理員'),
-                        "",
-                        [
-                          {
-                            text: "我知道了",
-                            onPress: () => {
-                              navigation.navigate('RoutesMenu')
+                {scopePermission('sos-create', currentUserScope) && (
+                  <LlSOSBtn001
+                    onPress={(e) => {
+                      if (!scopePermission('sos-create', currentUserScope)) {
+                        Alert.alert(
+                          t('您無此單位內相關權限，請聯絡系統管理員'),
+                          "",
+                          [
+                            {
+                              text: "我知道了",
+                              onPress: () => {
+                                navigation.navigate('RoutesMenu')
+                              }
                             }
-                          }
-                        ]
-                      )
-                      e.preventDefault();
-                    } else if (scopePermission('sos-create', currentUserScope)) {
-                      navigation.navigate('SOS')
-                    }
-                  }}
-                />
+                          ]
+                        )
+                        e.preventDefault();
+                      } else if (scopePermission('sos-create', currentUserScope)) {
+                        navigation.push('SOS')
+                      }
+                    }}
+                  />
+                )}
               </WsFlex>
             </>
           )

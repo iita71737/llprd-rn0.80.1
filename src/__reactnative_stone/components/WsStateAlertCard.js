@@ -19,8 +19,9 @@ import moment from 'moment'
 import { useTranslation } from 'react-i18next'
 import { useNavigation } from '@react-navigation/native'
 import S_ActVersion from '@/services/api/v1/act_version'
-import S_GuidelineVersionAdmin from '@/services/api/v1/guideline_version_admin'
+import S_GuidelineVersion from '@/services/api/v1/guideline_version'
 import S_GuidelineArticleVersionAdmin from '@/services/api/v1/guideline_article_version_admin'
+import S_CheckListRecord from '@/services/api/v1/checklist_record'
 import ViewGuidelineArticleShowForModal from '@/views/ActGuideline/GuidelineArticleShowForModal'
 import S_TrainingGroup from '@/services/api/v1/internal_training_group'
 
@@ -53,6 +54,7 @@ const WsStateAlertCard = props => {
   const [modalArticle, setModalArticle] = React.useState(false)
   const [articleVersionId, setArticleVersionId] = React.useState()
   const [relativeGuidelineArticleVersion, setRelativeGuidelineArticleVersion] = React.useState()
+  const [relativeChecklistRecord, setRelativeChecklistRecord] = React.useState()
 
   // 取得警示
   const $_fetchAlert = () => {
@@ -63,21 +65,35 @@ const WsStateAlertCard = props => {
 
   // 取得快報
   const $_fetchBroadcast = async () => {
-    const _id = value
-    const _broadcast = await S_Broadcast.show(_id)
-    setLlBroadcast(_broadcast)
-    setLoading(false)
+    const _id = value && value.id ? value.id : value
+    if (!_id) {
+      setLoading(false)
+      return
+    }
+    try {
+      const _broadcast = await S_Broadcast.show(_id)
+      setLlBroadcast(_broadcast)
+    } catch (e) {
+      console.log(e.message, 'broadcast error')
+    } finally {
+      setLoading(false)
+    }
   }
 
   // 取得事件
   const $_fetchRelativeEvent = async () => {
-    const _id = value.id
+    const _id = value && value.id ? value.id : value
+    if (!_id) {
+      setLoading(false)
+      return
+    }
     try {
       const _event = await S_Event.show({ modelId: _id })
       setRelativeEvent(_event)
-      setLoading(false)
     } catch (e) {
       console.log(e.message, 'error')
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -107,26 +123,45 @@ const WsStateAlertCard = props => {
 
   // 取得相關教育訓練群組
   const $_fetchRelativeTrainingGroup = async () => {
+    const _rawValue = value !== undefined ? value : values?.internal_training_group
+    const _id = typeof _rawValue === 'object'
+      ? _rawValue?.id
+      : _rawValue
+    if (!_id) {
+      setLoading(false)
+      return
+    }
     try {
-      const res = await S_TrainingGroup.show({ modelId: values?.internal_training_group })
+      const res = await S_TrainingGroup.show({ modelId: _id })
       if (res) {
         setRelativeTrainingGroup(res)
-        setLoading(false)
       }
     } catch (e) {
       console.error(e);
+    } finally {
+      setLoading(false)
     }
   }
 
   // 取得相關內規
   const $_fetchRelativeGuidelineVersion = async () => {
-    const _versionId = value && value.id ? value.id : value ? value : undefined
-    try {
-      const _guideline = await S_GuidelineVersionAdmin.show({ modelId: _versionId })
-      setRelativeGuidelineVersion(_guideline)
+    const _versionId = (
+      (value && value.id) ||
+      (value && value.last_version && value.last_version.id) ||
+      (value && value.guideline_version && value.guideline_version.id) ||
+      values?.guideline_version
+    )
+    if (!_versionId) {
       setLoading(false)
+      return
+    }
+    try {
+      const _guideline = await S_GuidelineVersion.show({ modelId: _versionId })
+      setRelativeGuidelineVersion(_guideline)
     } catch (e) {
       console.log(e.message, 'error')
+    } finally {
+      setLoading(false)
     }
   }
 
@@ -141,6 +176,24 @@ const WsStateAlertCard = props => {
       setLoading(false)
     } catch (e) {
       console.log(e.message, 'error')
+    }
+  }
+
+  // 相關點檢記錄
+  const $_fetchRelativeChecklistRecord = async () => {
+    const _recordId = value && value.id ? value.id : value ? value : undefined
+    if (!_recordId) {
+      setLoading(false)
+      return
+    }
+    try {
+      const _record = await S_CheckListRecord.show({ modelId: _recordId })
+      console.log(_record,'_record_record')
+      setRelativeChecklistRecord(_record)
+      setLoading(false)
+    } catch (e) {
+      console.log(e.message, 'error')
+      setLoading(false)
     }
   }
 
@@ -186,10 +239,10 @@ const WsStateAlertCard = props => {
   }, [value])
 
   React.useEffect(() => {
-    if (value && cardType === 'relativeGuidelineVersion') {
+    if (cardType === 'relativeGuidelineVersion' && (value || values?.guideline_version)) {
       $_fetchRelativeGuidelineVersion()
     }
-  }, [value])
+  }, [value, values?.guideline_version, cardType])
 
   React.useEffect(() => {
     if (values && values.guideline_article_version && cardType === 'relativeGuidelineArticle') {
@@ -206,6 +259,12 @@ const WsStateAlertCard = props => {
   React.useEffect(() => {
     if (value && cardType === 'relativeTrainingGroup') {
       $_fetchRelativeTrainingGroup()
+    }
+  }, [value])
+
+  React.useEffect(() => {
+    if (value && cardType === 'relativeChecklistRecord') {
+      $_fetchRelativeChecklistRecord()
     }
   }, [value])
 
@@ -495,11 +554,12 @@ const WsStateAlertCard = props => {
             relativeAct.id && (
               <TouchableOpacity
                 onPress={() => {
-                  if (values.act_id) {
+                  const _actId = values?.act_id || value?.act?.id || value?.act_id || relativeAct?.act?.id || relativeAct?.act_id
+                  if (_actId) {
                     navigation.push('RoutesAct', {
                       screen: 'ActShow',
                       params: {
-                        id: values.act_id
+                        id: _actId
                       }
                     })
                   }
@@ -615,20 +675,91 @@ const WsStateAlertCard = props => {
               </TouchableOpacity>
             )}
 
+          {cardType === 'relativeChecklistRecord' &&
+            relativeChecklistRecord &&
+            relativeChecklistRecord.id && (
+              <TouchableOpacity
+                onPress={() => {
+                  navigation.push('RoutesCheckList', {
+                    screen: 'CheckListAssignmentShow',
+                    params: {
+                      id: relativeChecklistRecord.id
+                    }
+                  })
+                }}
+                style={{
+                  marginTop: 4
+                }}
+              >
+                <WsPaddingContainer
+                  style={{
+                    backgroundColor: $color.white,
+                    borderRadius: 10,
+                    shadowColor: '#999',
+                    shadowOffset: {
+                      width: 0,
+                      height: 6
+                    },
+                    shadowOpacity: 0.6,
+                    shadowRadius: 4,
+                    elevation: 1.5
+                  }}>
+                  <WsFlex>
+                    <WsFlex alignItems="center">
+                      <WsIcon
+                        name="ll-nav-checksheet-filled"
+                        size={24}
+                      />
+                      <View
+                        style={{
+                          flex: 1,
+                          marginHorizontal: 16
+                        }}>
+                        <WsText>
+                          {relativeChecklistRecord?.name || relativeChecklistRecord?.checklist?.name || 'null'}
+                        </WsText>
+                        <WsDes
+                          style={{
+                            marginTop: 8
+                          }}>
+                          {t('點檢日期')}{' '}
+                          {relativeChecklistRecord?.record_at
+                            ? moment(relativeChecklistRecord.record_at).format('YYYY-MM-DD')
+                            : t('無')}
+                        </WsDes>
+                      </View>
+                      <WsIcon
+                        size={24}
+                        name="md-chevron-right"
+                        color={$color.gray2d}
+                      />
+                    </WsFlex>
+                  </WsFlex>
+                </WsPaddingContainer>
+              </TouchableOpacity>
+            )}
+
 
           {cardType === 'relativeGuidelineVersion' &&
             relativeGuidelineVersion &&
             relativeGuidelineVersion.id && (
               <TouchableOpacity
                 onPress={() => {
+                  const _guidelineId =
+                    values?.guideline_id ||
+                    relativeGuidelineVersion?.guideline?.id ||
+                    value?.guideline?.id ||
+                    value?.guideline_id
                   if (values) {
-                    navigation.push('RoutesAct', {
-                      screen: 'GuidelineShow',
-                      params: {
-                        id: values.guideline_id,
-                        routeByGuidelineVersion: relativeGuidelineVersion
-                      }
-                    })
+                    if (_guidelineId) {
+                      navigation.push('RoutesAct', {
+                        screen: 'GuidelineShow',
+                        params: {
+                          id: _guidelineId,
+                          routeByGuidelineVersion: relativeGuidelineVersion
+                        }
+                      })
+                    }
                   }
                 }}
                 style={{

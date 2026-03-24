@@ -63,15 +63,17 @@ const WsDialog = props => {
           }
         >
           <>
-            <Dialog.Title
-              style={{
-                color: $color.black,
-                letterSpacing: 1,
-                fontWeight: 'normal',
-                fontSize: 18,
-              }}>
-              {title}
-            </Dialog.Title>
+            {title && (
+              <Dialog.Title
+                style={{
+                  color: $color.black,
+                  letterSpacing: 1,
+                  fontWeight: 'normal',
+                  fontSize: 18,
+                }}>
+                {title}
+              </Dialog.Title>
+            )}
             {title && (
               <TouchableOpacity
                 style={{
@@ -86,9 +88,15 @@ const WsDialog = props => {
               </TouchableOpacity>
             )}
           </>
-          <Dialog.Description>
-            {children}
-          </Dialog.Description>
+          {typeof children === 'string' || typeof children === 'number' ? (
+            <Dialog.Description>
+              {children}
+            </Dialog.Description>
+          ) : (
+            <View>
+              {children}
+            </View>
+          )}
           {dialogButtonItems && (
             <>
               <View
@@ -215,6 +223,8 @@ const WsDialog = props => {
               borderRadius: 10,
               padding: contentPadding,
               height: contentHeight ? contentHeight : undefined, // 250418-create-event-issues-remindRenderItem
+              ...(contentHeight ? { maxHeight: contentHeight } : {}),
+              flexShrink: 1,
               ...(contentWidth ? { width: contentWidth } : {}),
             },
           ]
@@ -238,15 +248,21 @@ const WsDialog = props => {
               fontWeight: 'normal',
               fontSize: 18,
               alignSelf: 'flex-start',
-              marginBottom: 16,
+              marginBottom: title ? 16 : 0,
             }}
           >
             {title}
           </Dialog.Title>
 
-          <Dialog.Description>
-            {children}
-          </Dialog.Description>
+          {typeof children === 'string' || typeof children === 'number' ? (
+            <Dialog.Description>
+              {children}
+            </Dialog.Description>
+          ) : (
+            <View style={{ flexShrink: 1 }}>
+              {children}
+            </View>
+          )}
 
           {dialogButtonItems && (
             <>

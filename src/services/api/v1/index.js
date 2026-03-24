@@ -66,6 +66,22 @@ import locale from '@/services/api/v1/locale'
 import content_text from '@/services/api/v1/content_text'
 import exit_checklist from '@/services/api/v1/exit_checklist'
 import exit_checklist_assignment from '@/services/api/v1/exit_checklist_assignment'
+import announcement from '@/services/api/v1/announcement'
+import alliance from '@/services/api/v1/alliance'
+import area from '@/services/api/v1/area'
+import area_section from '@/services/api/v1/area_section'
+import factory_statistic_group from '@/services/api/v1/factory_statistic_group'
+import meeting_template_field from '@/services/api/v1/meeting_template_field'
+import meeting_template from '@/services/api/v1/meeting_template'
+import meeting_template_type from '@/services/api/v1/meeting_template_type'
+import item_label_type from '@/services/api/v1/item_label_type'
+import meeting from '@/services/api/v1/meeting'
+import data_format from '@/services/api/v1/data_format'
+import meeting_template_item from '@/services/api/v1/meeting_template_item'
+import meeting_item_group from '@/services/api/v1/meeting_item_group'
+import meeting_export from '@/services/api/v1/meeting_export'
+import meeting_export_record from '@/services/api/v1/meeting_export_record'
+import task_factory_template from '@/services/api/v1/task_factory_template'
 
 export default {
   act,
@@ -135,5 +151,21 @@ export default {
   locale,
   content_text,
   exit_checklist,
-  exit_checklist_assignment
+  exit_checklist_assignment,
+  announcement,
+  alliance,
+  area,
+  area_section,
+  factory_statistic_group,
+  meeting_template_field,
+  meeting_template,
+  meeting_template_type,
+  item_label_type,
+  meeting,
+  data_format,
+  meeting_template_item,
+  meeting_item_group,
+  meeting_export,
+  meeting_export_record,
+  task_factory_template
 }

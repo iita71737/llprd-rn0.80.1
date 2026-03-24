@@ -16,6 +16,10 @@ const WsInfoFiles = props => {
       padding: 8
     },
     emptyText,
+    exportAttachmentName,
+    hasFrame,
+    useWebView,
+    onPressFile,
   } = props
 
   // Computed
@@ -25,10 +29,10 @@ const WsInfoFiles = props => {
       if (typeof item === 'string') {
         return item
       } else if (typeof item === 'object') {
-        if (item.file_version) {
-          return item.file_version?.source_url ? item.file_version?.source_url : item.file_version.name
+        if (item?.file_version) {
+          return item?.file_version?.source_url ? item?.file_version?.source_url : item?.file_version?.name
         } else {
-          return item.file?.source_url ? item.file?.source_url : item.file.name
+          return item?.file?.source_url ? item?.file?.source_url : item?.file?.name
         }
       }
     })
@@ -41,17 +45,19 @@ const WsInfoFiles = props => {
       {value && value.length >= 0 ? (
         <WsGrid
           style={{
-            width: width
+            width: '100%',
           }}
           numColumns={1}
           renderItem={({ item, itemIndex }) => (
             <View
               style={{
                 paddingTop: 8,
+                maxWidth: '100%',
               }}>
               <WsInfoFile
                 testID={`WsInfoFile-${itemIndex}`}
                 value={item}
+                fileItem={value[itemIndex]}
                 fileName={
                   value[itemIndex]?.file_version?.name ? value[itemIndex]?.file_version?.name :
                     value[itemIndex]?.file?.name ? value[itemIndex]?.file?.name : item ? decodeURI(S_url.getFileName(item)) : undefined
@@ -73,6 +79,23 @@ const WsInfoFiles = props => {
                     ? false
                     : !(value[itemIndex]?.file?.source_url || value[itemIndex]?.file_version?.source_url)
                 }
+                exportAttachmentName={
+                  Array.isArray(exportAttachmentName)
+                    ? exportAttachmentName[itemIndex]
+                    : exportAttachmentName
+                }
+                hasFrame={
+                  Array.isArray(hasFrame)
+                    ? hasFrame[itemIndex]
+                    : hasFrame
+                }
+                is_compress={
+                  value[itemIndex]?.file_version?.is_compressed == 0 ? t('轉檔中') :
+                    value[itemIndex]?.file_version?.is_compressed == 1 ? t('轉檔完成') :
+                      undefined
+                }
+                useWebView={useWebView}
+                onPressFile={onPressFile}
               />
             </View>
           )}

@@ -84,7 +84,6 @@ import { setCurrentAct } from '@/store/data'
 import S_FactoryTag from '@/services/api/v1/factory_tag'
 import AsyncStorage from '@react-native-community/async-storage'
 import S_ActVersion from '@/services/api/v1/act_version'
-import { WebView } from "react-native-webview";
 import S_Guideline from '@/services/api/v1/guideline'
 import S_GuidelineVersion from '@/services/api/v1/guideline_version'
 import S_GuidelineArticleVersion from '@/services/api/v1/guideline_article_version'
@@ -95,8 +94,6 @@ import S_GuidelineArticleAdmin from '@/services/api/v1/guideline_article_admin'
 import { actions, RichEditor, RichToolbar } from "react-native-pell-rich-editor";
 import { KeyboardAwareScrollView } from 'react-native-keyboard-aware-scroll-view'
 import effects from '@/services/api/v1/effects'
-// import DraggableFlatList from "react-native-draggable-flatlist";
-import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { DraggableList } from './DraggableList'
 import ViewArticleShowForModal from '@/views/Act/ArticleShowForModal'
 import { decode } from 'html-entities';

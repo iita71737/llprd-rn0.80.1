@@ -10,7 +10,7 @@ import {
   PermissionsAndroid,
   TouchableWithoutFeedback,
   TouchableOpacity,
-  Clipboard,
+  // Clipboard,
   Linking,
   AppState,
   Button
@@ -35,11 +35,12 @@ import AsyncStorage from '@react-native-community/async-storage'
 import DeviceInfo from 'react-native-device-info';
 import { getLocation, getGeocode } from '@/__reactnative_stone/global/location'
 import axios from 'axios'
+// import MarkdownDisplay from 'react-native-markdown-display'
 import { check, request, PERMISSIONS, RESULTS, openSettings } from 'react-native-permissions';
-import * as Sentry from "@sentry/react-native";
 import { getDistance } from 'geolib';
 import Geolocation from '@react-native-community/geolocation';
 import AndroidOpenSettings from 'react-native-android-open-settings'
+import Clipboard from '@react-native-clipboard/clipboard';
 
 const ViewDeviceInfo = ({ navigation }) => {
   const { t, i18n } = useTranslation()
@@ -208,8 +209,7 @@ const ViewDeviceInfo = ({ navigation }) => {
             }}>
             <TouchableOpacity onLongPress={handleCopyPress}>
               <WsInfo
-                style={{ flex: 1 }}
-                label={`${t('FCM TOKEN')} (${t('LongPress to copy')})`}
+                label={`${t('設備碼')} (${t('長按複製')})`}
                 value={deviceToken}
               />
             </TouchableOpacity>
@@ -264,7 +264,7 @@ const ViewDeviceInfo = ({ navigation }) => {
             <WsInfo
               style={{}}
               label={t('目前位置')}
-              value={`lat: ${latLng?.latitude} , \nlng: ${latLng?.longitude} , \n距離單位：約 ${unitDistant} 公尺`}
+              value={`lat: ${latLng?.latitude} , \nlng: ${latLng?.longitude} , ${unitDistant ? `\n距離單位：約 ${unitDistant} 公尺` : ''}`}
             />
           </WsPaddingContainer>
         )}
@@ -285,19 +285,12 @@ const ViewDeviceInfo = ({ navigation }) => {
             }}>
             <WsInfo
               style={{ flex: 1 }}
-              label={t('效期')}
+              label={t('憑證效期')}
               value={tokenExpiresAt}
             />
           </WsPaddingContainer>
         )
         }
-        {/* <Button
-          title='Try!'
-          onPress={() => {
-            Sentry.captureException(new Error('First error'))
-            alert('test error')
-          }}
-        /> */}
 
       </ScrollView>
     </>
