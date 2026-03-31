@@ -80,6 +80,7 @@ const ExportRecordTab: React.FC<ExportRecordTabProps> = ({ meeting, refreshKey }
   const [editRemark, setEditRemark] = useState('')
   const [internalRefreshKey, setInternalRefreshKey] = useState(0)
   const pollingTimerRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const statusSignatureRef = useRef('')
   const refreshKeyCombined = `${refreshKey ?? 0}-${internalRefreshKey}`
 
   const __params = useMemo(() => {
@@ -172,6 +173,11 @@ const ExportRecordTab: React.FC<ExportRecordTabProps> = ({ meeting, refreshKey }
           return status === 'PENDING' || status === 'PROCESSING'
         })
 
+      const buildStatusSignature = (items: any[]) =>
+        items
+          .map(item => `${item?.id ?? ''}:${getStatusValue(item?.convert_status)}`)
+          .join('|')
+
       const syncPolling = (shouldPoll: boolean) => {
         if (!active) return
         if (shouldPoll) {
@@ -199,7 +205,9 @@ const ExportRecordTab: React.FC<ExportRecordTabProps> = ({ meeting, refreshKey }
           const records = Array.isArray(res?.data) ? res.data : []
           const shouldPoll = hasPendingRecords(records)
           syncPolling(shouldPoll)
-          if (shouldPoll) {
+          const nextSignature = buildStatusSignature(records)
+          if (nextSignature !== statusSignatureRef.current) {
+            statusSignatureRef.current = nextSignature
             setInternalRefreshKey(prev => prev + 1)
           }
         } catch (err) {
@@ -212,6 +220,7 @@ const ExportRecordTab: React.FC<ExportRecordTabProps> = ({ meeting, refreshKey }
 
       return () => {
         active = false
+        statusSignatureRef.current = ''
         if (pollingTimerRef.current) {
           clearInterval(pollingTimerRef.current)
           pollingTimerRef.current = null
