@@ -120,6 +120,20 @@ const LlCheckListQuestionCard002 = props => {
     return S_CheckListRecordAns.validationRemark(answer)
   }
 
+  const $_displaySequence = () => {
+    if (answer?.sequence) return answer.sequence
+    if (no != null) return String(no).padStart(4, '0')
+    return ''
+  }
+
+  const $_displayTitle = () => {
+    return answer?.title
+      || answer?.name
+      || answer?.last_version?.title
+      || answer?.checklist_question?.title
+      || t('未命名題目')
+  }
+
   // Functions
   const fetchQuestion = useCallback(async () => {
     if (done) {
@@ -128,7 +142,8 @@ const LlCheckListQuestionCard002 = props => {
     }
     if (answer?.id) {
       try {
-        const res = await S_CheckListQuestion.showV2({ modelId: answer.id });
+        const _questionId = answer?.checklist_question?.id
+        const res = await S_CheckListQuestion.showV2({ modelId: _questionId });
         if (res) {
           setQuestion(res);
           setActs(res?.last_version?.article_versions || []);
@@ -147,6 +162,28 @@ const LlCheckListQuestionCard002 = props => {
       fetchQuestion();
     }
   }, [isCollapsed, fetchQuestion])
+
+  const checkers = answer?.question_setting?.checkers
+  const hasQuestionSetting = answer?.question_setting != null
+  const isCheckerUnrestricted = !hasQuestionSetting || (Array.isArray(checkers) && checkers.length === 0)
+  const isCurrentUserChecker = Array.isArray(checkers) && checkers.some(checker => checker.id === currentUser?.id)
+  const canEditByChecker = isCheckerUnrestricted || isCurrentUserChecker
+  const canEditByUpdater = !answer?.updated_user || answer?.updated_user?.id === currentUser?.id
+  const canGoToAnswerPage = (
+    !!answer &&
+    !!currentUser &&
+    !answer?.is_completed &&
+    canEditByUpdater &&
+    canEditByChecker
+  )
+  const hasAnswerLatLng = (
+    answer?.latLng?.latitude !== null &&
+    answer?.latLng?.latitude !== undefined &&
+    answer?.latLng?.latitude !== '' &&
+    answer?.latLng?.longitude !== null &&
+    answer?.latLng?.longitude !== undefined &&
+    answer?.latLng?.longitude !== ''
+  )
 
   return (
     <>
@@ -167,7 +204,9 @@ const LlCheckListQuestionCard002 = props => {
               }}
             >
               {
-                !answer.updated_user &&
+                // 20260420-task
+                answer.is_completed != 1 &&
+                  // !answer.updated_user &&
                   (currentUser &&
                     checkboxVisible &&
                     answer.question_type_setting?.value === 'single-choice' &&
@@ -233,16 +272,7 @@ const LlCheckListQuestionCard002 = props => {
             </WsFlex>
 
             {
-              !answer.updated_user &&
-              !done &&
-              answer &&
-              currentUser &&
-              ((answer.question_setting &&
-                currentUser &&
-                answer.question_setting.checkers &&
-                answer.question_setting?.checkers.some(checker => checker.id === currentUser.id) || answer.question_setting == null) ||
-                answer.question_setting?.checkers && answer.question_setting?.checkers.length === 0) &&
-              (
+              canGoToAnswerPage && (
                 <WsFlex
                   style={{
                   }}>
@@ -266,7 +296,7 @@ const LlCheckListQuestionCard002 = props => {
                     }}
                     onPress={() => {
                       navigation.push('CheckListQuestionShow', {
-                        id: answer.id,
+                        id: answer?.checklist_question?.id,
                         simplifyInfo: true
                       })
                     }}
@@ -286,11 +316,11 @@ const LlCheckListQuestionCard002 = props => {
                 flex: 1,
               }}>
               <WsText fontWeight="bold" size={14} style={{ marginRight: 8 }}>
-                {answer.sequence}
+                {$_displaySequence()}
                 {' .'}
               </WsText>
               <WsText fontWeight="bold" size={14} style={{ maxWidth: width * 0.7 }}>
-                {answer.title}
+                {$_displayTitle()}
               </WsText>
             </WsFlex>
           </WsFlex>
@@ -325,7 +355,7 @@ const LlCheckListQuestionCard002 = props => {
                     {answer.updated_user?.name}
                   </WsText>
                   {answer.updated_at && (
-                    <WsFlex style={{ paddingLeft: 8 }}>
+                    <WsFlex style={{ paddingLeft: 4 }}>
                       <WsTag>{t('已完成')}</WsTag>
                       <WsDes style={{ padding: 4 }}>
                         {moment(answer.updated_at).format('YYYY-MM-DD HH:mm')}
@@ -354,9 +384,8 @@ const LlCheckListQuestionCard002 = props => {
           </WsFlex>
 
 
-          {answer?.latLng &&
-            answer?.latLng?.latitude &&
-            answer?.latLng?.longitude && (
+          {hasAnswerLatLng &&
+            answer?.answer_value && (
               <View
                 style={{
                   marginTop: 8
@@ -369,7 +398,7 @@ const LlCheckListQuestionCard002 = props => {
                   }}
                   type="link"
                   label={t('答題位置')}
-                  value={`${answer?.latLng?.latitude}, ${answer?.latLng?.longitude}`}
+                  value={` ${answer?.latLng?.latitude} ${'\n'} ${answer?.latLng?.longitude} `}
                   onPress={() => {
                     // GOOGLE MAP
                     const url = `https://www.google.com/maps/search/?api=1&query=${answer?.latLng?.latitude},${answer?.latLng?.longitude}`;
@@ -416,7 +445,7 @@ const LlCheckListQuestionCard002 = props => {
             />
             <WsText
               style={{
-                marginLeft: 8,
+                marginLeft: 4,
               }}
               size={14}
               fontWeight="600"
@@ -449,11 +478,10 @@ const LlCheckListQuestionCard002 = props => {
                   style={{
                   }}
                 >
-                  <WsIcon color={$color.danger} name="md-info-outline" />
+                  <WsIcon color={$color.danger} name={"md-info-outline"} size={20} />
                   <WsText
                     style={{
-                      marginTop: 8,
-                      marginLeft: 8,
+                      marginLeft: 4,
                       marginRight: 8
                     }}
                     color={$color.danger}
@@ -505,7 +533,8 @@ const LlCheckListQuestionCard002 = props => {
               </>
             )}
 
-          {$_checkRemark() &&
+          {
+            $_checkRemark() &&
             !answer.remark &&
             (
               <>
@@ -562,7 +591,7 @@ const LlCheckListQuestionCard002 = props => {
               }}>
               {question &&
                 question.last_version &&
-                question.last_version.remark && (
+                Boolean(question.last_version.remark) && (
                   <WsInfo
                     style={{
                       marginTop: 8
@@ -592,7 +621,7 @@ const LlCheckListQuestionCard002 = props => {
 
               {question &&
                 question.last_version &&
-                question.last_version.ocap_remark && (
+                Boolean(question.last_version.ocap_remark) && (
                   <WsInfo
                     labelWidth={60}
                     style={{
@@ -621,7 +650,7 @@ const LlCheckListQuestionCard002 = props => {
                   />
                 )}
 
-              {answer.remark && (
+              {Boolean(answer.remark) && (
                 <WsInfo
                   style={{
                     marginTop: 8

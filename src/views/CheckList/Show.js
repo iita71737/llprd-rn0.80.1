@@ -416,7 +416,6 @@ const CheckListShow = ({ route }) => {
   }
 
   // 抽檢
-  // Functions
   const $_onSubmit = async () => {
     const formattedForFileStore = (attaches) => {
       return attaches.map(item => {
@@ -767,7 +766,7 @@ const CheckListShow = ({ route }) => {
             disabled={loading}
             borderRadius={30}
             style={{
-              marginBottom: 16,
+              marginBottom: Platform.OS === 'ios' ? 16 : 48,
             }}
             onPress={startCheckOnPress}>
             {t('開始點檢')}

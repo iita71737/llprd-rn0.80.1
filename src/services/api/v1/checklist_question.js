@@ -451,11 +451,22 @@ export default {
       }
     })
   },
-  async IndexByScheduleSetting({ params }) {
+  // async IndexByScheduleSetting({ params }) {
+  //   const _checklist_version_id = params.checklist_version_id
+  //   const _schedule_setting_id = params.schedule_setting_id
+  //   return base.index({
+  //     modelName: `v2/checklist_version/${_checklist_version_id}/schedule_setting/${_schedule_setting_id}/checklist_question`,
+  //     params: {
+  //       ...params,
+  //       ...S_Processor.getFactoryParams()
+  //     }
+  //   })
+  // },
+  async IndexByScheduleSettingV2({ params }) {
     const _checklist_version_id = params.checklist_version_id
     const _schedule_setting_id = params.schedule_setting_id
     return base.index({
-      modelName: `v2/checklist_version/${_checklist_version_id}/schedule_setting/${_schedule_setting_id}/checklist_question`,
+      modelName: `v3/checklist_version/${_checklist_version_id}/schedule_setting/${_schedule_setting_id}/checklist_question`,
       params: {
         ...params,
         ...S_Processor.getFactoryParams()
@@ -508,7 +519,7 @@ export default {
           ...question.last_version,
           question_qualified_standard: question.last_version.remark,
           ...question,
-          remark: '',
+          remark: undefined,
         }
       }
     });
@@ -570,7 +581,7 @@ export default {
           ...detailedQuestion.last_version,
           question_qualified_standard: detailedQuestion.last_version.remark,
           ...question,
-          remark: '',
+          remark: undefined,
         }
       }
     });
@@ -636,6 +647,71 @@ export default {
     });
     return formattedQuestions
   },
+  async formattedQuestionWithIndexV2(answer = [], _questions = []) {
+    const formattedQuestions = Array.isArray(_questions)
+      ? _questions.map(question => ({ ...question }))
+      : []
+
+    const answerByQuestionVersionId = new Map()
+    if (Array.isArray(answer)) {
+      answer.forEach(ans => {
+        const versionId = ans?.checklist_question_version?.id || ans?.checklist_question_version_id
+        if (versionId) {
+          answerByQuestionVersionId.set(versionId, ans)
+        }
+      })
+    }
+
+    return formattedQuestions.map(question => {
+      const ans = answerByQuestionVersionId.get(question.id)
+      if (!ans) {
+        return question
+      }
+      const mergedMissingFields = Object.keys(ans || {}).reduce((acc, key) => {
+        if (question?.[key] === undefined) {
+          acc[key] = ans[key]
+        }
+        return acc
+      }, {})
+
+      let mergedAnswerValue = ans.answer_value
+      if (
+        Array.isArray(ans.answer_value) &&
+        ans.answer_value.length === 1 &&
+        ans.question_type_setting?.value === 'single-choice'
+      ) {
+        mergedAnswerValue = {
+          id: ans.answer_value[0]?.id,
+          label: ans.answer_value[0]?.name,
+          value: ans.answer_value[0]?.risk_level
+        }
+      }
+
+      const hasLat = ans?.lat !== null && ans?.lat !== undefined && ans?.lat !== ''
+      const hasLng = ans?.lng !== null && ans?.lng !== undefined && ans?.lng !== ''
+      const latNum = hasLat ? Number(ans?.lat) : NaN
+      const lngNum = hasLng ? Number(ans?.lng) : NaN
+      const mergedLatLng = Number.isFinite(latNum) && Number.isFinite(lngNum)
+        ? { latitude: latNum, longitude: lngNum }
+        : question.latLng
+
+      return {
+        ...question,
+        ...mergedMissingFields,
+        recordAnsId: ans.id ?? question.recordAnsId,
+        answer_value: mergedAnswerValue,
+        question_value: ans.question_value ?? question.question_value,
+        risk_level: ans.risk_level,
+        remark: ans.remark,
+        images: ans.images ?? question.images,
+        updated_user: ans.updated_user ?? question.updated_user,
+        updated_at: ans.updated_at ?? question.updated_at,
+        answer_updated_at: ans.updated_at ?? question.answer_updated_at,
+        sequence: ans.sequence ?? question.sequence,
+        latLng: mergedLatLng
+      }
+    })
+  },
   getFormattedMyQuestionSortedByResult(answers, userId) {
     let _answer = []
     if (answers && answers.length > 0) {
@@ -689,26 +765,35 @@ export default {
         item.question_type_setting?.value === 'single-choice' &&
         checkedQuestions.includes(item.id);
 
-      // 尋找 risk_level === 25 的選項（包含巢狀）
+      // 尋找 risk_level === 25 的選項（包含巢狀），並記錄主/次索引
       let matchedAnswer = null;
+      let matchedMainIndex = null;
+      let matchedMinorIndex = null;
       if (Array.isArray(item.question_setting_items)) {
-        for (const qsi of item.question_setting_items) {
+        for (let mainIndex = 0; mainIndex < item.question_setting_items.length; mainIndex++) {
+          const qsi = item.question_setting_items[mainIndex];
           if (qsi.risk_level === 25) {
             matchedAnswer = {
               id: qsi.id,
               label: qsi.name || '',
               value: 25,
             };
+            matchedMainIndex = null;
+            matchedMinorIndex = null;
             break;
           }
           if (Array.isArray(qsi.question_setting_items)) {
-            for (const sub of qsi.question_setting_items) {
+            for (let minorIndex = 0; minorIndex < qsi.question_setting_items.length; minorIndex++) {
+              const sub = qsi.question_setting_items[minorIndex];
               if (sub.risk_level === 25) {
                 matchedAnswer = {
                   id: sub.id,
                   label: sub.name || '',
                   value: 25,
                 };
+                // 二層選項在答題頁需要依賴這兩個索引，才能預設高亮主選項
+                matchedMainIndex = mainIndex;
+                matchedMinorIndex = minorIndex;
                 break;
               }
             }
@@ -732,6 +817,8 @@ export default {
           },
           risk_level: scoreToAdd,
           answer_value: matchedAnswer ?? {},
+          itemsToggleBtnSelected: matchedMainIndex,
+          minorToggleBtnSelected: matchedMinorIndex,
 
         };
       } else {

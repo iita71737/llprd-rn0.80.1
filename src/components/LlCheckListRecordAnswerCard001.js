@@ -279,7 +279,7 @@ const LlCheckListRecordAnswerCard001 = props => {
               paddingTop: 8,
             }}
           >
-            <WsIcon name={$_setIcon()} size={20} color={$_setIconColor()} />
+            <WsIcon name={$_setIcon()} size={24} color={$_setIconColor()} />
             <WsText
               style={{
                 marginLeft: 4,
@@ -522,7 +522,8 @@ const LlCheckListRecordAnswerCard001 = props => {
           <WsCollapsible isCollapsed={isCollapsed}>
             <View
               style={{
-              }}>
+              }}
+            >
               {question &&
                 question.remark && (
                   <WsInfo
@@ -581,7 +582,8 @@ const LlCheckListRecordAnswerCard001 = props => {
                   />
                 )}
 
-              {answer.remark && (
+              {/* 260420-issue-remove */}
+              {/* {answer.remark && (
                 <WsInfo
                   style={{
                     marginTop: 8
@@ -589,7 +591,21 @@ const LlCheckListRecordAnswerCard001 = props => {
                   label={t('備註')}
                   value={answer.remark ? answer.remark : t('無')}
                 />
-              )}
+              )} */}
+
+              {/* 260420-issue */}
+              {answer &&
+                answer.file_images &&
+                answer.file_images.length > 0 && (
+                  <WsInfo
+                    label={t('附件')}
+                    type="filesAndImages"
+                    style={{
+                      marginTop: 8
+                    }}
+                    value={answer.file_images}
+                  />
+                )}
 
               {answer.images && answer.images.length > 0 && (
                 <WsFlex
