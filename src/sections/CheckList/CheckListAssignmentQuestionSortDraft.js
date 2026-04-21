@@ -3,7 +3,6 @@ import {
   ScrollView,
   View,
   StatusBar,
-  SafeAreaView,
   FlatList,
   Dimensions,
   Modal,
@@ -24,7 +23,6 @@ import {
   WsTabView,
   WsCard,
   LlAuditSortedResultDraftCard001,
-  WsSkeleton,
   WsGradientButton,
   WsNavCheck,
   WsLoading,
@@ -54,8 +52,7 @@ import Geolocation from '@react-native-community/geolocation';
 import { check, request, PERMISSIONS, RESULTS, openSettings } from 'react-native-permissions';
 import AndroidOpenSettings from 'react-native-android-open-settings'
 import { getLocation, getGeocode } from '@/__reactnative_stone/global/location'
-
-const SKELETON_MIN_SHOW_MS = 180
+import { getChecklistBatchQualifiedConcurrencyLimit } from './checklistBatchQualifiedConfig'
 
 const CheckListAssignmentQuestionSortDraft = props => {
   const { width, height } = Dimensions.get('window')
@@ -75,7 +72,6 @@ const CheckListAssignmentQuestionSortDraft = props => {
     questionFilteredBtnVisible = true,
     setBatchQualifiedLoading,
   } = props
-
   // 判斷是否為臨時點檢作業
   const hasQuestionSettingEverywhere = questions.every(question => "question_setting" in question);
 
@@ -94,8 +90,86 @@ const CheckListAssignmentQuestionSortDraft = props => {
     questionFilteredBtnVisible && hasQuestionSettingEverywhere ? true : false
   )
   const [myQuestions, setMyQuestions] = React.useState()
-  const [loading, setLoading] = React.useState(true)
   const [questionsCopy, setQuestionsCopy] = React.useState(questions) // 240508-prevent-tab-view-re-render-issue
+  const $_BATCH_QUALIFIED_COOLDOWN_MS = 15000
+  const _submitBatchQualifiedInFlightRef = useRef(false)
+  const _lastSubmitBatchQualifiedAtRef = useRef(0)
+
+  const $_toIdArray = (items) => {
+    if (!Array.isArray(items)) return []
+    return items
+      .map(item => (item && typeof item === 'object' ? item.id : item))
+      .filter(Boolean)
+  }
+  const $_toQuestionValue = (item) => {
+    if (typeof item?.answer_value === 'string') return item.answer_value
+    if (Array.isArray(item?.answer_value)) {
+      return item.answer_value.map(ans => ans?.id).filter(Boolean)
+    }
+    if (item?.answer_value && typeof item.answer_value === 'object') {
+      return [item.answer_value?.id].filter(Boolean)
+    }
+    return item?.answer_value
+  }
+  const $_toImages = (images) => {
+    if (!Array.isArray(images)) return []
+    return S_CheckListRecordAns.formattedForFileStore(images)
+  }
+  const $_compactPayload = (payload = {}) => {
+    return Object.entries(payload).reduce((acc, [key, value]) => {
+      if (value === undefined || value === null || value === '') return acc
+      if (Array.isArray(value) && value.length === 0) return acc
+      acc[key] = value
+      return acc
+    }, {})
+  }
+  const $_toComparablePayload = (item) => {
+    const _riskLevel = S_CheckListRecordAns.getRiskLevelScore(item, item?.answer_value)
+    const _riskLevelNum = Number(_riskLevel)
+    const _payload = {
+      question_value: $_toQuestionValue(item),
+      score: item?.score,
+      risk_level: Number.isFinite(_riskLevelNum) ? _riskLevelNum : null,
+      remark: item?.remark,
+      images: $_toImages(item?.images),
+      effects: $_toIdArray(item?.effects),
+      factory_effects: $_toIdArray(item?.factory_effects),
+      factory: currentFactory?.id,
+      lat: item?.latLng?.latitude ?? currentLatLng?.latitude,
+      lng: item?.latLng?.longitude ?? currentLatLng?.longitude,
+      ip: item?.ip,
+      checklist_question_version: item?.checklist_question_version
+        || item?.checklist_question_version_id
+        || item?.id
+        || item?.last_version?.id,
+      checklist_question: item?.checklist_question?.id
+    }
+    return $_compactPayload(_payload)
+  }
+  const $_isSamePayload = (nextItem, prevItem) => {
+    if (!nextItem || !prevItem) return false
+    return JSON.stringify($_toComparablePayload(nextItem)) === JSON.stringify($_toComparablePayload(prevItem))
+  }
+  const $_runWithConcurrencyLimit = async (items = [], worker, limit = 6) => {
+    const _limit = Math.max(1, Number(limit) || 1)
+    const results = new Array(items.length)
+    let cursor = 0
+    const runner = async () => {
+      while (cursor < items.length) {
+        const currentIndex = cursor
+        cursor += 1
+        try {
+          const value = await worker(items[currentIndex], currentIndex)
+          results[currentIndex] = { status: 'fulfilled', value }
+        } catch (reason) {
+          results[currentIndex] = { status: 'rejected', reason }
+        }
+      }
+    }
+    const workers = Array.from({ length: Math.min(_limit, items.length) }, () => runner())
+    await Promise.all(workers)
+    return results
+  }
 
   // HELPER
   const $_getScoreTextV5 = (answer) => {
@@ -304,7 +378,18 @@ const CheckListAssignmentQuestionSortDraft = props => {
   }
   // FORMATTED
   const $_SubmitBatchQualified = () => {
+    const _now = Date.now()
+    const _inFlight = _submitBatchQualifiedInFlightRef.current
+    const _isInCooldown = (_now - _lastSubmitBatchQualifiedAtRef.current) < $_BATCH_QUALIFIED_COOLDOWN_MS
+    if (_inFlight || _isInCooldown) {
+      Alert.alert('伺服器忙碌中，請稍後再試')
+      return
+    }
+    _submitBatchQualifiedInFlightRef.current = true
+    _lastSubmitBatchQualifiedAtRef.current = _now
+
     const $_submit = async () => {
+      const _submitStartAt = Date.now()
       setBatchQualifiedLoading?.(true)
       try {
         const _myCheckedQuestionIds = checkedQuestions.filter(questionId => {
@@ -337,61 +422,48 @@ const CheckListAssignmentQuestionSortDraft = props => {
           return
         }
 
-        const _targetQuestions = _questions.filter(item => _myCheckedQuestionIds.includes(item.id))
-        console.log(JSON.stringify(_targetQuestions), '_targetQuestions')
-        const _results = await Promise.allSettled(
-          _targetQuestions.map(async item => {
-            const _questionValue = typeof item?.answer_value === 'string'
-              ? item.answer_value
-              : Array.isArray(item?.answer_value)
-                ? item.answer_value.map(ans => ans?.id).filter(Boolean)
-                : item?.answer_value && typeof item.answer_value === 'object'
-                  ? [item.answer_value?.id]
-                  : item?.answer_value
-
-            const _riskLevel = S_CheckListRecordAns.getRiskLevelScore(item, item?.answer_value)
-            const _riskLevelNum = Number(_riskLevel)
-
+        const _originalQuestionById = new Map((questions || []).map(item => [item?.id, item]))
+        const _targetQuestions = _questions
+          .filter(item => _myCheckedQuestionIds.includes(item.id))
+          .filter(item => {
+            if (!item?.recordAnsId) return true
+            const _original = _originalQuestionById.get(item.id)
+            return !_original || !$_isSamePayload(item, _original)
+          })
+        const _concurrencyLimit = getChecklistBatchQualifiedConcurrencyLimit(_targetQuestions.length)
+        console.log(`[CheckListAssignmentQuestionSortDraft] target=${_targetQuestions.length}, concurrency=${_concurrencyLimit}`)
+        const _results = await $_runWithConcurrencyLimit(
+          _targetQuestions,
+          async item => {
+            const _payload = $_toComparablePayload(item)
             const _params = {
               checklist_record: checklistRecordId,
-              question_value: _questionValue,
-              score: item?.score,
-              risk_level: Number.isFinite(_riskLevelNum) ? _riskLevelNum : null,
-              remark: item?.remark,
-              images: item?.images ? S_CheckListRecordAns.formattedForFileStore(item.images) : [],
-              factory: currentFactory?.id,
-              lat: item?.latLng?.latitude ?? currentLatLng?.latitude,
-              lng: item?.latLng?.longitude ?? currentLatLng?.longitude,
-              ip: item?.ip,
-              checklist_question_version: item?.checklist_question_version
-                || item?.checklist_question_version_id
-                || item?.id
-                || item?.last_version?.id,
-              checklist_question: item?.checklist_question?.id
+              ..._payload
             }
             if (item?.recordAnsId) {
-              const _updateData = {
+              const _updateData = $_compactPayload({
                 question_value: _params.question_value,
                 score: _params.score,
                 risk_level: _params.risk_level,
                 remark: _params.remark,
                 images: _params.images,
+                effects: _params.effects,
+                factory_effects: _params.factory_effects,
                 factory: _params.factory,
                 lat: _params.lat,
                 lng: _params.lng,
                 ip: _params.ip,
                 checklist_question_version: _params.checklist_question_version,
                 checklist_question: _params.checklist_question
-              }
-              console.log(_updateData, 'update _updateData')
+              })
               return S_CheckListRecordAns.update({
                 modelId: item.recordAnsId,
                 data: _updateData
               })
             }
-            console.log(_params, 'create _params')
             return S_CheckListRecordAns.create({ params: _params })
-          })
+          },
+          _concurrencyLimit
         )
 
         const _recordAnsIdByQuestionId = {}
@@ -417,6 +489,9 @@ const CheckListAssignmentQuestionSortDraft = props => {
           console.log(t('批次合格送出失敗{number}題', { number: _failedCount }))
         }
       } finally {
+        const _durationMs = Date.now() - _submitStartAt
+        console.log(`[CheckListAssignmentQuestionSortDraft] $_SubmitBatchQualified completed in ${_durationMs}ms`)
+        _submitBatchQualifiedInFlightRef.current = false
         setBatchQualifiedLoading?.(false)
       }
     }
@@ -492,15 +567,11 @@ const CheckListAssignmentQuestionSortDraft = props => {
   );
 
   React.useEffect(() => {
-    setLoading(true)
-    if (questionFilteredBtnVisible) {
-      $_filterMyQuestions()
+    if (questionFilteredBtnVisible && questions && currentUser) {
+      const _answer = S_CheckListQuestion.getFormattedMyQuestionSortedBySequence(questions, currentUser.id)
+      setMyQuestions(_answer)
     }
-    const timer = setTimeout(() => {
-      setLoading(false)
-    }, SKELETON_MIN_SHOW_MS)
-    return () => clearTimeout(timer)
-  }, [props])
+  }, [questionFilteredBtnVisible, questions, currentUser?.id])
 
   // 我的題目狀態下送批次合格RE-RENDER
   React.useEffect(() => {
@@ -516,165 +587,158 @@ const CheckListAssignmentQuestionSortDraft = props => {
   return (
     <>
       <StatusBar barStyle={'dark-content'} />
-      {loading ? (
-        <>
-          <SafeAreaView>
-            <WsSkeleton />
-          </SafeAreaView>
-        </>
-      ) : (
-        <FlatList
-          testID={'flatList'}
-          data={
-            questionFiltered
-              ? (myQuestions || questionsCopy || [])
-              : (questionsCopy || [])
-          }
-          keyExtractor={(item, index) => item.id}
-          renderItem={({ item, index }) => {
-            return (
-              <LlCheckListQuestionCard002
-                testID={`LlCheckListQuestionCard002-${index}`}
-                key={item.id}
-                done={todayDone}
-                checkboxVisible={todayDone ? false : true}
-                checkboxVisible={true}
-                checked={checkedQuestions.includes(item.id)}
-                checkboxOnPress={(answer) => {
-                  $_addToBatchQualified(answer)
-                }}
-                onPress={() => {
-                  if (
-                    item.last_version &&
-                    item.last_version.updated_at &&
-                    item.updated_at &&
-                    moment.utc(item.last_version.updated_at).isAfter(moment.utc(item.answer_updated_at)) &&
-                    item.isNeedCheckAns
-                  ) {
-                    setSelectedIndex(index)
-                    setSelectedItem(item)
-                    setPopupActive003(true)
-                  } else {
-                    navigation.push('RoutesCheckList', {
-                      screen: 'CheckListAssignmentProcedure',
-                      params: {
-                        id: id,
-                        versionId: versionId,
-                        checklistRecordId: checklistRecordId,
-                        questionId: item?.checklist_question?.id,
-                        // drafts: drafts,
-                        allQuestions: questionsCopy
-                      }
-                    })
-                  }
-                }}
+      <FlatList
+        testID={'flatList'}
+        data={
+          questionFiltered
+            ? (myQuestions || questionsCopy || [])
+            : (questionsCopy || [])
+        }
+        keyExtractor={(item, index) => item.id}
+        renderItem={({ item, index }) => {
+          return (
+            <LlCheckListQuestionCard002
+              testID={`LlCheckListQuestionCard002-${index}`}
+              locationVisible={false}
+              key={item.id}
+              done={todayDone}
+              checkboxVisible={todayDone ? false : true}
+              checkboxVisible={true}
+              checked={checkedQuestions.includes(item.id)}
+              checkboxOnPress={(answer) => {
+                $_addToBatchQualified(answer)
+              }}
+              onPress={() => {
+                if (
+                  item.last_version &&
+                  item.last_version.updated_at &&
+                  item.updated_at &&
+                  moment.utc(item.last_version.updated_at).isAfter(moment.utc(item.answer_updated_at)) &&
+                  item.isNeedCheckAns
+                ) {
+                  setSelectedIndex(index)
+                  setSelectedItem(item)
+                  setPopupActive003(true)
+                } else {
+                  navigation.push('RoutesCheckList', {
+                    screen: 'CheckListAssignmentProcedure',
+                    params: {
+                      id: id,
+                      versionId: versionId,
+                      checklistRecordId: checklistRecordId,
+                      questionId: item?.checklist_question?.id,
+                      // drafts: drafts,
+                      allQuestions: questionsCopy
+                    }
+                  })
+                }
+              }}
+              style={{
+                marginTop: 8,
+                // borderWidth:1,
+              }}
+              no={index + 1}
+              answer={item}
+              title={item.title}
+              score={item.score}
+              cardColor={$_validation(item)}
+            />
+          )
+        }}
+        ListHeaderComponent={() => {
+          return (
+            <>
+              <WsFlex
+                justifyContent="flex-end"
                 style={{
-                  marginTop: 8,
-                  // borderWidth:1,
+                  marginTop: 12
                 }}
-                no={index + 1}
-                answer={item}
-                title={item.title}
-                score={item.score}
-                cardColor={$_validation(item)}
-              />
-            )
-          }}
-          ListHeaderComponent={() => {
-            return (
-              <>
-                <WsFlex
-                  justifyContent="flex-end"
+              >
+                <WsGradientButton
                   style={{
-                    marginTop: 12
+                    marginRight: 16,
+                    alignSelf: 'flex-end',
+                    width: 120,
+                  }}
+                  onPress={() => {
+                    $_addAllToBatchQualified()
                   }}
                 >
-                  <WsGradientButton
-                    style={{
-                      marginRight: 16,
-                      alignSelf: 'flex-end',
-                      width: 120,
-                    }}
-                    onPress={() => {
-                      $_addAllToBatchQualified()
-                    }}
-                  >
-                    {t('全選')}
-                  </WsGradientButton>
-                  <WsGradientButton
-                    style={{
-                      marginRight: 16,
-                      alignSelf: 'flex-end',
-                      width: 120,
-                    }}
-                    onPress={() => {
-                      $_SubmitBatchQualified()
-                    }}
-                  >
-                    {t('批次合格')}
-                  </WsGradientButton>
-                </WsFlex>
-
-                <WsFlex
-                  justifyContent="space-between"
-                  style={{ marginTop: 12 }}
+                  {t('全選')}
+                </WsGradientButton>
+                <WsGradientButton
+                  style={{
+                    marginRight: 16,
+                    alignSelf: 'flex-end',
+                    width: 120,
+                  }}
+                  onPress={() => {
+                    $_SubmitBatchQualified()
+                  }}
                 >
-                  {myQuestions && myQuestions.length > 0 && (
+                  {t('批次合格')}
+                </WsGradientButton>
+              </WsFlex>
+
+              <WsFlex
+                justifyContent="space-between"
+                style={{ marginTop: 12 }}
+              >
+                {myQuestions && myQuestions.length > 0 && (
+                  <WsText
+                    style={{
+                      paddingVertical: 8,
+                      paddingHorizontal: 16
+                    }}
+                    fontWeight="bold">
+                    {i18next.t('題目')}
+                    {'（ '}
+                    {questionFiltered ? t('共{number}題', { number: myQuestions.length }) : t('共{number}題', { number: questions.length })}
+                    {' ）'}
+                  </WsText>
+                )}
+
+                {questionFilteredBtnVisible && (
+                  <TouchableOpacity
+                    style={{
+                      marginRight: 16,
+                      alignItems: 'flex-start',
+                      paddingHorizontal: 16,
+                      paddingVertical: 8,
+                      backgroundColor: $color.white,
+                      borderColor: $color.primary,
+                      borderWidth: 1,
+                      borderRadius: 25,
+                    }}
+                    disabled={!currentUser || !questions || questions.length === 0}
+                    onPress={() => {
+                      $_filterMyQuestions()
+                    }}>
                     <WsText
-                      style={{
-                        paddingVertical: 8,
-                        paddingHorizontal: 16
-                      }}
-                      fontWeight="bold">
-                      {i18next.t('題目')}
-                      {'（ '}
-                      {questionFiltered ? t('共{number}題', { number: myQuestions.length }) : t('共{number}題', { number: questions.length })}
-                      {' ）'}
+                      color={$color.primary}
+                    >
+                      {questionFiltered ? t('顯示全部題目') : t('只顯示我的題目')}
                     </WsText>
-                  )}
-
-                  {questionFilteredBtnVisible && (
-                    <TouchableOpacity
-                      style={{
-                        marginRight: 16,
-                        alignItems: 'flex-start',
-                        paddingHorizontal: 16,
-                        paddingVertical: 8,
-                        backgroundColor: $color.white,
-                        borderColor: $color.primary,
-                        borderWidth: 1,
-                        borderRadius: 25,
-                      }}
-                      disabled={!currentUser || !questions || questions.length === 0}
-                      onPress={() => {
-                        $_filterMyQuestions()
-                      }}>
-                      <WsText
-                        color={$color.primary}
-                      >
-                        {questionFiltered ? t('顯示全部題目') : t('只顯示我的題目')}
-                      </WsText>
-                    </TouchableOpacity>
-                  )}
-                </WsFlex>
-              </>
+                  </TouchableOpacity>
+                )}
+              </WsFlex>
+            </>
+          )
+        }}
+        ListFooterComponent={
+          () => {
+            return (
+              <View
+                style={{
+                  height: 100,
+                  // borderWidth: 1,
+                }}
+              >
+              </View>
             )
-          }}
-          ListFooterComponent={
-            () => {
-              return (
-                <View
-                  style={{
-                    height: 100,
-                    // borderWidth: 1,
-                  }}
-                >
-                </View>
-              )
-            }
           }
-        />
-      )}
+        }
+      />
 
       <WsPopup
         active={popupActive003}
