@@ -285,14 +285,21 @@ const CheckListAssignmentStep = props => {
 
   // HELPER
   const checkAvailable = (question) => {
+    const hasUpdatedUser = !!question?.updated_user
+    const isUpdatedByCurrentUser = question?.updated_user?.id === currentUser?.id
+    if (hasUpdatedUser) {
+      return isUpdatedByCurrentUser
+    }
     if (question && question.done_at) {
       return false
     }
-    if ((question &&
+    if (
+      question &&
       question.question_setting &&
       question.question_setting.checkers &&
-      question.question_setting.checkers.length > 0)) {
-      return question.question_setting.checkers.some(checker => checker.id == currentUser.id);
+      question.question_setting.checkers.length > 0
+    ) {
+      return question.question_setting.checkers.some(checker => checker.id == currentUser.id)
     } else if (question && question.question_setting == null) {
       return true
     } else {

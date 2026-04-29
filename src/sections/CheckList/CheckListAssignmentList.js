@@ -50,7 +50,7 @@ const CheckListAssignmentList = props => {
     },
     {
       value: 'CheckListAssignmentHasDraftList',
-      label: t('草稿'),
+      label: t('臨時點檢'),
       view: CheckListAssignmentHasDraftList,
       props: {
         record_draft: 'not_null',
@@ -158,6 +158,8 @@ const CheckListAssignmentList = props => {
     <>
       <WsTabView
         isAutoWidth={true}
+        tabLabelFullText={true}
+        tabMinWidth={60}
         items={tabItems}
         index={tabIndex}
         setIndex={settabIndex}
